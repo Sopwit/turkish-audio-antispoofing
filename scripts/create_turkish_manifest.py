@@ -202,9 +202,14 @@ def main() -> int:
     speaker_by_filename = speaker_metadata(args.root)
     source_manifests = dict.fromkeys((
         PATHS["manifests"] / "commonvoice_tr_manifest.jsonl",
+        PATHS["manifests"] / "protokol-v5" / "commonvoice_28_full_manifest.jsonl",
         args.root / "commonvoice_tr_manifest.jsonl",
+        args.root / "protokol-v5" / "commonvoice_28_full_manifest.jsonl",
         args.root / "commonvoice_17_tr_fixed" / "commonvoice_tr_manifest.jsonl",
         args.root / "commonvoice_27_tr_fixed" / "commonvoice_tr_manifest.jsonl",
+        args.root / "commonvoice_28_tr_full" / "commonvoice_tr_manifest.jsonl",
+        args.root / "commonvoice_28_tr_full" / "commonvoice_28_full_manifest.jsonl",
+        args.output.parent / "protokol-v5" / "commonvoice_28_full_manifest.jsonl",
     ))
     for metadata_path in source_manifests:
         if not metadata_path.is_file():

@@ -4,6 +4,6 @@ scipy
 soundfile
 scikit-learn
 transformers>=4.48
-huggingface_hub
+huggingface_hub>=0.34
 datasets
 pyarrow

@@ -3,8 +3,10 @@
 
 Usage:
   python download_mlaad_tr.py --list
+  python download_mlaad_tr.py --limit 20
   python download_mlaad_tr.py --model bark --limit 20
   python download_mlaad_tr.py --model bark --all
+  python download_mlaad_tr.py --full
   python download_mlaad_tr.py --all
 """
 
@@ -36,6 +38,7 @@ def main():
     parser.add_argument("--model", help="Klasor adinda aranacak kelime (ornegin bark veya xtts).")
     parser.add_argument("--limit", type=int, default=20, help="Her klasorden indirilecek azami dosya (varsayilan 20).")
     parser.add_argument("--all", action="store_true", help="Secilen klasor(ler)in tum dosyalarini indir.")
+    parser.add_argument("--full", action="store_true", help="Secilen klasor(ler)in tum dosyalarini indir (--all ile esdeger).")
     parser.add_argument("--dest", type=Path, default=DEFAULT_DEST, help="Indirme klasoru")
     args = parser.parse_args()
     if args.limit < 1:
@@ -66,14 +69,15 @@ def main():
     if args.list:
         return 0
 
+    download_all = args.all or args.full
     if args.model:
         folders = [folder for folder in folders if args.model.casefold() in folder.path.casefold()]
         if not folders:
             print_flush(f"'{args.model}' ile eslesen klasor yok. --list ile isimleri kontrol et.")
             return 1
-    elif not args.all:
-        print_flush("Güvenlik: tum klasorler icin --all veya tek model icin --model KELIME belirt.")
-        return 1
+    elif not download_all:
+        print_flush(f"Pilot modu: her Turkce TTS klasorunden en fazla {args.limit} dosya indirilecek "
+                    "(tumu icin --full veya --all kullanin).")
 
     args.dest.mkdir(parents=True, exist_ok=True)
     errors = []
@@ -96,7 +100,7 @@ def main():
 
         files.sort(key=lambda entry: (not entry.path.endswith("meta.csv"), entry.path))
         total_bytes = sum(getattr(entry, "size", 0) or 0 for entry in files)
-        to_download = files if args.all else files[:args.limit]
+        to_download = files if download_all else files[:args.limit]
         print_flush(f"Toplam {len(files)} dosya / yaklasik {total_bytes / 1024**3:.2f} GiB. "
                     f"Bu turda {len(to_download)} dosya hedefleniyor.")
         for index, entry in enumerate(to_download, 1):

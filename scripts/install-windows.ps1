@@ -5,8 +5,9 @@ TUBITAK 2209-A | Windows 10/11 x64 | Python 3.14 | AASIST + Turkish datasets
 PowerShell (normal user session):
   .\setup-windows.ps1
   For a standalone copy, pass -Root with the desired project folder.
-Default: setup + Common Voice TR, FLEURS TR, girenit, Anilosan15, and
-20 MLAAD files per Turkish TTS model. Large optional sources are explicit:
+Default non-interactive mode: Setup (environment + AASIST models).
+Interactive menu offers Setup, All, Datasets, MLAAD, and Check.
+Large optional sources are explicit:
   -MlaadFull       All Turkish MLAAD files (potentially large / slow)
   -IncludeASR      TurkicASR Google Drive archive (optional, not a deepfake detector)
   -CpuOnly         Force CPU PyTorch even if NVIDIA GPU is present
@@ -26,7 +27,7 @@ Dataset use, permissions and redistribution must be reviewed separately.
 [CmdletBinding()]
 param(
     [ValidateSet('All','Setup','Datasets','MLAAD','Check')]
-    [string]$Mode = 'All',
+    [string]$Mode = 'Setup',
     [string]$Root,
     [string]$Cv28Archive,
     [ValidateRange(1,10000)]
@@ -81,24 +82,24 @@ $SourceDir = Join-Path $Root 'aasist-source'
 $RuntimeDir = $Root
 $DataDir = Join-Path $Root 'dataset'
 $RawDir = $DataDir
-$ManifestDir = Join-Path $DataDir 'manifests'
+$ManifestDir = $DataDir
 $WeightDir = Join-Path $SourceDir 'models\weights'
 $RunDir = Join-Path $Root 'experiments\turkish'
 $layoutFile = Join-Path $Root 'project-layout.json'
 $repoParent = Split-Path -Parent $Root
 $workspaceLayouts = @{'kod' = 'workspace'; '01-kod' = 'legacy_workspace'}
-$layoutName = $null
+$layoutName = 'standalone'
 if ($repoParent) {
     $parentLeaf = Split-Path -Leaf $repoParent
     if ($parentLeaf -and $workspaceLayouts.ContainsKey($parentLeaf)) {
         $layoutName = $workspaceLayouts[$parentLeaf]
     }
 }
-if ($layoutName -and (Test-Path -LiteralPath $layoutFile -PathType Leaf)) {
+if (Test-Path -LiteralPath $layoutFile -PathType Leaf) {
     $layouts = Get-Content -Raw -LiteralPath $layoutFile | ConvertFrom-Json
     $layout = $layouts.$layoutName
-    $baseDir = Split-Path -Parent $repoParent
-    if ($baseDir) {
+    $baseDir = if ($layoutName -eq 'standalone') { $Root } else { Split-Path -Parent $repoParent }
+    if ($layout -and $baseDir) {
         $RuntimeDir = Join-NormalizedPath $baseDir $layout.runtime
         $DataDir = Join-NormalizedPath $baseDir $layout.data
         $RawDir = Join-NormalizedPath $baseDir $layout.raw
@@ -166,7 +167,13 @@ function Export-Cv28Archive([string]$SourceArchive) {
     }
     Ensure-Directory $outDir
     Ensure-Directory (Split-Path -Parent $manifest)
-    $dlScript = Join-Path $Root 'scripts\download_commonvoice_tr.py'
+    $dlScript = Join-Path $PSScriptRoot 'download_commonvoice_tr.py'
+    if (-not (Test-Path -LiteralPath $dlScript -PathType Leaf)) {
+        $dlScript = Join-Path $Root 'scripts\download_commonvoice_tr.py'
+    }
+    if (-not (Test-Path -LiteralPath $dlScript -PathType Leaf)) {
+        throw "download_commonvoice_tr.py bulunamadi: $PSScriptRoot veya $(Join-Path $Root 'scripts')"
+    }
     Info 'Common Voice 28.0 TR tam export calistiriliyor (QUOTE_NONE + speaker_id)...'
     Invoke-Checked $Py @($dlScript,'--source-dir',$SourceArchive,'--output',$outDir,'--manifest',$manifest,'--provenance',$provenance,'--all','--require-speaker-id')
 }
@@ -772,11 +779,13 @@ if torch.cuda.is_available() and last_model is not None:
         print(f'{last_model_name} CUDA testi: OK', tuple(logits.shape))
     except Exception as exc:
         print(f'UYARI: CUDA algilaniyor fakat {last_model_name} CUDA testi basarisiz:', repr(exc))
+        print('IPUCU: NVIDIA ekran karti surucunuzu guncelleyin veya CPU modu icin -CpuOnly ile yeniden calistirin.')
         raise
 
 print('=== VERI KUMELERI ===')
 for folder in ('girenit-tts-tr-synthetic','MLAAD','commonvoice_17_tr_fixed',
-               'commonvoice_27_tr_fixed','FLEURS_TR','Synthetic_Turkish_TTS_Data',
+               'commonvoice_27_tr_fixed','commonvoice_28_tr_full',
+               'Real-TurnTurk','FLEURS_TR','Synthetic_Turkish_TTS_Data',
                'turkic_languages_model'):
     base = raw if folder in {"Synthetic_Turkish_TTS_Data", "turkic_languages_model"} else data
     path = base / folder
@@ -843,6 +852,10 @@ try {
     Write-Host '============================================' -ForegroundColor Cyan
     Write-Host ' TUBITAK 2209-A | WINDOWS TEK SCRIPT' -ForegroundColor Cyan
     Write-Host '============================================' -ForegroundColor Cyan
+    $hasExplicitFlags = ($PSBoundParameters.Count -gt 0)
+    if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicitFlags -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+        $Interactive = $true
+    }
     if (-not $NonInteractive -and $Interactive) {
         Write-Host ''
         Write-Host '  1) Yalnizca ortam ve model kurulumu (Setup) [varsayilan]' -ForegroundColor White
@@ -851,7 +864,8 @@ try {
         Write-Host '  4) Yalnizca MLAAD TR (MLAAD)' -ForegroundColor White
         Write-Host '  5) Kontrol / dogrulama (Check)' -ForegroundColor White
         $choice = Read-Host 'Seciminiz [1-5, varsayilan 1]'
-        switch ($choice.Trim()) {
+        $choiceNorm = if ([string]::IsNullOrWhiteSpace($choice)) { '' } else { $choice.Trim() }
+        switch ($choiceNorm) {
             ''  { $Mode = 'Setup' }
             '1' { $Mode = 'Setup' }
             '2' { $Mode = 'All' }
@@ -863,16 +877,41 @@ try {
         if ($Mode -eq 'All' -or $Mode -eq 'Datasets') {
             Info 'Common Voice 28.0 TR notu: resmi arsiv Mozilla Data Collective uzerinden elle indirilir.'
             $cvInput = Read-Host 'Indirilmis CV28 arsiv klasor yolu (atlamak icin bos birakin)'
-            if (-not [string]::IsNullOrWhiteSpace($cvInput)) { $Cv28Archive = $cvInput.Trim() }
-            if (-not (Prompt-YesNo 'Eski HF commonvoice_17_tr_fixed (tarihsel) indirilsin mi? [e/H]' $false)) { $SkipCommonVoice = $true }
-            if (-not (Prompt-YesNo 'FLEURS_TR indirilsin mi? [E/h]' $true)) { $SkipFleurs = $true }
-            if (-not (Prompt-YesNo 'girenit-tts-tr-synthetic indirilsin mi? [E/h]' $true)) { $SkipGirenit = $true }
-            if (-not (Prompt-YesNo 'Synthetic_Turkish_TTS_Data indirilsin mi? [E/h]' $true)) { $SkipAnilosan = $true }
-            if (-not (Prompt-YesNo 'MLAAD TR indirilsin mi? [E/h]' $true)) { $SkipMlaad = $true }
-            if (-not $SkipMlaad -and (Prompt-YesNo 'MLAAD TR tum dosyalar indirilsin mi? (buyuk/yavas) [e/H]' $false)) { $MlaadFull = $true }
-            if (Prompt-YesNo 'Opsiyonel TurkicASR (Google Drive, SHA-256 sabit degil) indirilsin mi? [e/H]' $false) { $IncludeASR = $true }
+            if (-not [string]::IsNullOrWhiteSpace($cvInput)) {
+                $cvClean = $cvInput.Trim()
+                if ($cvClean.Length -ge 2 -and (
+                    ($cvClean.StartsWith('"') -and $cvClean.EndsWith('"')) -or
+                    ($cvClean.StartsWith("'") -and $cvClean.EndsWith("'"))
+                )) {
+                    $cvClean = $cvClean.Substring(1, $cvClean.Length - 2).Trim()
+                }
+                if (-not [string]::IsNullOrWhiteSpace($cvClean)) {
+                    $Cv28Archive = $cvClean
+                }
+            }
+            $SkipCommonVoice = -not (Prompt-YesNo 'Eski HF commonvoice_17_tr_fixed (tarihsel) indirilsin mi? [e/H]' $false)
+            $SkipFleurs = -not (Prompt-YesNo 'FLEURS_TR indirilsin mi? [E/h]' $true)
+            $SkipGirenit = -not (Prompt-YesNo 'girenit-tts-tr-synthetic indirilsin mi? [E/h]' $true)
+            $SkipAnilosan = -not (Prompt-YesNo 'Synthetic_Turkish_TTS_Data indirilsin mi? [E/h]' $true)
+            $SkipMlaad = -not (Prompt-YesNo 'MLAAD TR indirilsin mi? [E/h]' $true)
+            if (-not $SkipMlaad) {
+                $MlaadFull = (Prompt-YesNo 'MLAAD TR tum dosyalar indirilsin mi? (buyuk/yavas) [e/H]' $false)
+            }
+            $IncludeASR = (Prompt-YesNo 'Opsiyonel TurkicASR (Google Drive, SHA-256 sabit degil) indirilsin mi? [e/H]' $false)
         } elseif ($Mode -eq 'MLAAD') {
-            if (Prompt-YesNo 'MLAAD TR tum dosyalar indirilsin mi? (buyuk/yavas) [e/H]' $false) { $MlaadFull = $true }
+            $SkipMlaad = $false
+            $MlaadFull = (Prompt-YesNo 'MLAAD TR tum dosyalar indirilsin mi? (buyuk/yavas) [e/H]' $false)
+        }
+    } else {
+        $hasDatasetFlags = (
+            $PSBoundParameters.ContainsKey('Cv28Archive') -or
+            $PSBoundParameters.ContainsKey('MlaadFull') -or
+            $PSBoundParameters.ContainsKey('IncludeASR') -or
+            $PSBoundParameters.ContainsKey('MlaadLimit')
+        )
+        if (-not $PSBoundParameters.ContainsKey('Mode') -and $hasDatasetFlags) {
+            $Mode = 'Datasets'
+            Info 'Veri seti secenegi verildi ancak -Mode belirtilmedi; varsayilan olarak -Mode Datasets kullaniliyor.'
         }
     }
     Info "Mod: $Mode | Konum: $Root"

@@ -39,7 +39,7 @@ def main() -> int:
 
     names = MODELS if args.model == "all" else {args.model: MODELS[args.model]}
     for name, (model_type, config_name) in names.items():
-        config = json.loads((SOURCE / "config" / config_name).read_text())
+        config = json.loads((SOURCE / "config" / config_name).read_text(encoding="utf-8"))
         model = model_type(config["model_config"]).to(device).eval()
         with torch.inference_mode():
             _, logits = model(torch.zeros(1, config["model_config"]["nb_samp"], device=device))

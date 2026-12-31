@@ -52,6 +52,7 @@ EOF
 }
 
 HAS_EXPLICIT_FLAGS=0
+HAS_DATASET_FLAGS=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode)
@@ -59,12 +60,12 @@ while [[ $# -gt 0 ]]; do
       MODE="$2"; HAS_EXPLICIT_FLAGS=1; shift 2 ;;
     --cv28-archive)
       [[ $# -ge 2 ]] || { echo "HATA: --cv28-archive bir klasör yolu bekliyor." >&2; exit 2; }
-      CV28_ARCHIVE="$2"; HAS_EXPLICIT_FLAGS=1; shift 2 ;;
+      CV28_ARCHIVE="$2"; HAS_EXPLICIT_FLAGS=1; HAS_DATASET_FLAGS=1; shift 2 ;;
     --mlaad-limit)
       [[ $# -ge 2 ]] || { echo "HATA: --mlaad-limit bir sayı bekliyor." >&2; exit 2; }
-      MLAAD_LIMIT="$2"; HAS_EXPLICIT_FLAGS=1; shift 2 ;;
-    --mlaad-full) MLAAD_FULL=1; HAS_EXPLICIT_FLAGS=1; shift ;;
-    --include-asr) INCLUDE_ASR=1; HAS_EXPLICIT_FLAGS=1; shift ;;
+      MLAAD_LIMIT="$2"; HAS_EXPLICIT_FLAGS=1; HAS_DATASET_FLAGS=1; shift 2 ;;
+    --mlaad-full) MLAAD_FULL=1; HAS_EXPLICIT_FLAGS=1; HAS_DATASET_FLAGS=1; shift ;;
+    --include-asr) INCLUDE_ASR=1; HAS_EXPLICIT_FLAGS=1; HAS_DATASET_FLAGS=1; shift ;;
     --skip-commonvoice) SKIP_COMMONVOICE17=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --skip-fleurs) SKIP_FLEURS=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --skip-girenit) SKIP_GIRENIT=1; HAS_EXPLICIT_FLAGS=1; shift ;;
@@ -76,6 +77,23 @@ while [[ $# -gt 0 ]]; do
     *) echo "HATA: Bilinmeyen seçenek: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+normalize_path_input() {
+  local val="$1"
+  val="${val#"${val%%[![:space:]]*}"}"
+  val="${val%"${val##*[![:space:]]}"}"
+  if [[ ${#val} -ge 2 ]]; then
+    if [[ ( "$val" == \"*\" ) || ( "$val" == \'*\' ) ]]; then
+      val="${val:1:${#val}-2}"
+    fi
+  fi
+  if [[ "$val" == "~" ]]; then
+    val="$HOME"
+  elif [[ "$val" == "~/"* ]]; then
+    val="$HOME/${val#\~/}"
+  fi
+  printf '%s' "$val"
+}
 
 prompt_yes_no() {
   local prompt="$1" default="${2:-n}" reply
@@ -109,30 +127,45 @@ if [[ "$NON_INTERACTIVE" -eq 0 && ( "$INTERACTIVE" == "1" || ( "$HAS_EXPLICIT_FL
   if [[ "$MODE" == "All" || "$MODE" == "Datasets" ]]; then
     printf '\nCommon Voice 28.0 TR notu: resmî arşiv Mozilla Data Collective üzerinden elle indirilir.\n'
     read -r -p 'İndirilmiş CV28 arşiv klasör yolu (atlamak için boş bırakın): ' cv28_input || cv28_input=""
+    cv28_input="$(normalize_path_input "$cv28_input")"
     if [[ -n "$cv28_input" ]]; then
       CV28_ARCHIVE="$cv28_input"
     fi
-    prompt_yes_no 'Eski HF commonvoice_17_tr_fixed (tarihsel) indirilsin mi? [e/H]' 'n' || SKIP_COMMONVOICE17=1
-    prompt_yes_no 'FLEURS_TR indirilsin mi? [E/h]' 'y' || SKIP_FLEURS=1
-    prompt_yes_no 'girenit-tts-tr-synthetic indirilsin mi? [E/h]' 'y' || SKIP_GIRENIT=1
-    prompt_yes_no 'Synthetic_Turkish_TTS_Data indirilsin mi? [E/h]' 'y' || SKIP_ANILOSAN=1
-    prompt_yes_no 'MLAAD TR indirilsin mi? [E/h]' 'y' || SKIP_MLAAD=1
+    if prompt_yes_no 'Eski HF commonvoice_17_tr_fixed (tarihsel) indirilsin mi? [e/H]' 'n'; then SKIP_COMMONVOICE17=0; else SKIP_COMMONVOICE17=1; fi
+    if prompt_yes_no 'FLEURS_TR indirilsin mi? [E/h]' 'y'; then SKIP_FLEURS=0; else SKIP_FLEURS=1; fi
+    if prompt_yes_no 'girenit-tts-tr-synthetic indirilsin mi? [E/h]' 'y'; then SKIP_GIRENIT=0; else SKIP_GIRENIT=1; fi
+    if prompt_yes_no 'Synthetic_Turkish_TTS_Data indirilsin mi? [E/h]' 'y'; then SKIP_ANILOSAN=0; else SKIP_ANILOSAN=1; fi
+    if prompt_yes_no 'MLAAD TR indirilsin mi? [E/h]' 'y'; then SKIP_MLAAD=0; else SKIP_MLAAD=1; fi
     if [[ "$SKIP_MLAAD" -eq 0 ]]; then
       if prompt_yes_no 'MLAAD TR tüm dosyalar indirilsin mi? (büyük/yavaş) [e/H]' 'n'; then
         MLAAD_FULL=1
+      else
+        MLAAD_FULL=0
       fi
     fi
     if prompt_yes_no 'Opsiyonel TurkicASR (Google Drive, SHA-256 sabit değil) indirilsin mi? [e/H]' 'n'; then
       INCLUDE_ASR=1
+    else
+      INCLUDE_ASR=0
     fi
   elif [[ "$MODE" == "MLAAD" ]]; then
+    SKIP_MLAAD=0
     if prompt_yes_no 'MLAAD TR tüm dosyalar indirilsin mi? (büyük/yavaş) [e/H]' 'n'; then
       MLAAD_FULL=1
+    else
+      MLAAD_FULL=0
     fi
   fi
 fi
 
-MODE="${MODE:-Setup}"
+if [[ -z "$MODE" ]]; then
+  if [[ "$HAS_DATASET_FLAGS" -eq 1 ]]; then
+    MODE="Datasets"
+    echo "BİLGİ: Veri seti seçeneği verildi ancak --mode belirtilmedi; varsayılan olarak --mode Datasets kullanılıyor."
+  else
+    MODE="Setup"
+  fi
+fi
 case "$MODE" in
   Setup|Datasets|MLAAD|All|Check) ;;
   *) echo "HATA: Geçersiz --mode değeri: $MODE (Setup|Datasets|MLAAD|All|Check)" >&2; exit 2 ;;
@@ -158,8 +191,19 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   echo 'HATA: Bu betik yalnızca macOS için hazırlanmıştır.' >&2
   exit 1
 fi
+ARCH="$(uname -m)"
+if [[ "$ARCH" != "arm64" ]]; then
+  echo "HATA: Bu kurulum betiği Apple Silicon (arm64) Mac içindir; algılanan mimari: $ARCH." >&2
+  echo "Intel Mac'ler desteklenmemektedir (/opt/homebrew ve PyTorch Apple Silicon/MPS gerektirir)." >&2
+  exit 1
+fi
 if ! command -v brew >/dev/null 2>&1; then
-  echo 'HATA: Homebrew bulunamadı (https://brew.sh).' >&2
+  if [[ -x "/opt/homebrew/bin/brew" ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  fi
+fi
+if ! command -v brew >/dev/null 2>&1; then
+  echo 'HATA: Homebrew bulunamadı (https://brew.sh). Kurduktan sonra /opt/homebrew/bin PATH içinde olmalıdır.' >&2
   exit 1
 fi
 
@@ -187,10 +231,10 @@ fi
 RUNTIME_DIR="$ROOT"
 DATA_DIR="$ROOT/dataset"
 RAW_DIR="$DATA_DIR"
-MANIFEST_DIR="$DATA_DIR/manifests"
+MANIFEST_DIR="$DATA_DIR"
 MODEL_DIR="$SOURCE_DIR/models/weights"
 RUN_DIR="$ROOT/experiments/turkish"
-if [[ -f "$ROOT/project-layout.json" ]]; then
+if [[ -f "$ROOT/project-layout.json" && -f "$ROOT/scripts/project_paths.py" ]]; then
   RUNTIME_DIR="$("$PY314" "$ROOT/scripts/project_paths.py" runtime)"
   DATA_DIR="$("$PY314" "$ROOT/scripts/project_paths.py" data)"
   RAW_DIR="$("$PY314" "$ROOT/scripts/project_paths.py" raw)"
@@ -355,6 +399,18 @@ if [[ "$MODE" == "All" || "$MODE" == "Setup" ]]; then
   fi
 fi
 
+resolve_helper_script() {
+  local name="$1"
+  if [[ -f "$SCRIPT_DIR/$name" ]]; then
+    printf '%s\n' "$SCRIPT_DIR/$name"
+  elif [[ -f "$ROOT/scripts/$name" ]]; then
+    printf '%s\n' "$ROOT/scripts/$name"
+  else
+    echo "HATA: Yardımcı betik bulunamadı: $name ($SCRIPT_DIR veya $ROOT/scripts)" >&2
+    return 1
+  fi
+}
+
 export_cv28_archive() {
   local src="$1"
   local out_dir="$DATA_DIR/commonvoice_28_tr_full"
@@ -374,9 +430,11 @@ export_cv28_archive() {
     echo "BİLGİ: CV28 tam manifesti zaten mevcut; üzerine yazılmadı: $manifest"
     return 0
   fi
+  local cv_script
+  cv_script="$(resolve_helper_script "download_commonvoice_tr.py")" || return 1
   mkdir -p "$out_dir" "$(dirname -- "$manifest")"
   printf '\n==> Common Voice 28.0 TR tam export çalıştırılıyor (QUOTE_NONE + speaker_id)\n'
-  python "$ROOT/scripts/download_commonvoice_tr.py" \
+  python "$cv_script" \
     --source-dir "$src" \
     --output "$out_dir" \
     --manifest "$manifest" \
@@ -446,8 +504,12 @@ if [[ "$MODE" == "All" || "$MODE" == "Datasets" || "$MODE" == "MLAAD" ]]; then
     fi
     mkdir -p "$DATA_DIR/MLAAD"
     printf '\n==> MLAAD TR indiriliyor\n'
-    if ! python "$ROOT/scripts/download_mlaad_tr.py" "${mlaad_args[@]}"; then
-      echo "UYARI: MLAAD indirmesi tamamlanamadı." >&2
+    if mlaad_script="$(resolve_helper_script "download_mlaad_tr.py")"; then
+      if ! python "$mlaad_script" "${mlaad_args[@]}"; then
+        echo "UYARI: MLAAD indirmesi tamamlanamadı." >&2
+        DATASET_ERRORS=$((DATASET_ERRORS + 1))
+      fi
+    else
       DATASET_ERRORS=$((DATASET_ERRORS + 1))
     fi
   fi

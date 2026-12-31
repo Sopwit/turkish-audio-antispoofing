@@ -12,7 +12,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('All','Setup','Datasets','MLAAD','Check')]
-    [string]$Mode = 'All',
+    [string]$Mode = 'Setup',
     [string]$Root,
     [string]$Cv28Archive,
     [ValidateRange(1,10000)]
@@ -42,9 +42,13 @@ if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
 }
 
 $arguments = @{
-    Mode = $Mode
     Root = $Root
-    MlaadLimit = $MlaadLimit
+}
+if ($PSBoundParameters.ContainsKey('Mode')) {
+    $arguments['Mode'] = $Mode
+}
+if ($PSBoundParameters.ContainsKey('MlaadLimit')) {
+    $arguments['MlaadLimit'] = $MlaadLimit
 }
 if ($Cv28Archive) {
     $arguments['Cv28Archive'] = $Cv28Archive
@@ -61,7 +65,7 @@ foreach ($name in @(
 
 # If invoked with no explicit flags in an interactive shell, enable menu mode
 $hasExplicit = ($PSBoundParameters.Count -gt 0)
-if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicit -and [Environment]::UserInteractive) {
+if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicit -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
     $arguments['Interactive'] = $true
 }
 
