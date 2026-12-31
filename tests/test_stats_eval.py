@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
+import gzip
 import importlib.util
+import io
 import json
+import math
 import struct
 import subprocess
 import sys
@@ -267,6 +271,162 @@ class DeLongAndBootstrapTests(unittest.TestCase):
         self.assertLess(diff["p_value"], 0.05)
 
 
+class LoadScoresArchiveTests(unittest.TestCase):
+    def test_load_scores_archive_gzip_and_jsonl_cluster_fallback(self) -> None:
+        records = [
+            {
+                "clip_id": "real_01",
+                "channel": "clean",
+                "label": 1,
+                "score": 0.92,
+                "speaker_id": "spk_01",
+                "generator": None,
+                "family": None,
+            },
+            {
+                "clip_id": "synth_gen",
+                "channel": "clean",
+                "label": 0,
+                "score": 0.12,
+                "speaker_id": None,
+                "generator": "xtts_v2",
+                "family": "neural_tts",
+            },
+            {
+                "clip_id": "synth_fam",
+                "channel": "clean",
+                "label": 0,
+                "score": 0.25,
+                "speaker_id": None,
+                "generator": None,
+                "family": "vocoder_bank",
+            },
+            {
+                "clip_id": "synth_unk",
+                "channel": "clean",
+                "label": 0,
+                "score": 0.30,
+                "speaker_id": None,
+                "generator": None,
+                "family": None,
+            },
+            {
+                "clip_id": "real_g711",
+                "channel": "g711_mulaw",
+                "label": 1,
+                "score": 0.81,
+                "speaker_id": "spk_01",
+                "generator": None,
+                "family": None,
+            },
+        ]
+        payload = "".join(json.dumps(r) + "\n" for r in records)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            gz_path = base / "eval.scores.jsonl.gz"
+            jsonl_path = base / "eval.scores.jsonl"
+            with gzip.open(gz_path, "wt", encoding="utf-8") as handle:
+                handle.write(payload)
+            jsonl_path.write_text(payload, encoding="utf-8")
+
+            loaded_gz = stats_eval.load_scores_archive(gz_path)
+            loaded_plain = stats_eval.load_scores_archive(jsonl_path)
+            self.assertEqual(loaded_gz, loaded_plain)
+            self.assertEqual(len(loaded_gz["rows"]), 5)
+            self.assertEqual(
+                loaded_gz["clusters"],
+                ["spk_01", "xtts_v2", "vocoder_bank", "unknown", "spk_01"],
+            )
+            self.assertEqual([r["cluster"] for r in loaded_gz["rows"]], loaded_gz["clusters"])
+
+            clean_only = stats_eval.load_scores_archive(gz_path, channel="clean")
+            self.assertEqual(len(clean_only["rows"]), 4)
+            self.assertEqual(clean_only["y_true"], [1, 0, 0, 0])
+            self.assertEqual(clean_only["clusters"], ["spk_01", "xtts_v2", "vocoder_bank", "unknown"])
+
+    @unittest.skipUnless(HAS_NUMPY, "requires numpy")
+    def test_load_scores_archive_into_cluster_bootstrap_ci(self) -> None:
+        import numpy as np
+
+        records = []
+        for idx in range(6):
+            records.append({
+                "clip_id": f"real_{idx}",
+                "channel": "clean",
+                "label": 1,
+                "score": 0.80 + 0.02 * idx,
+                "speaker_id": f"spk_{idx}",
+                "generator": None,
+                "family": None,
+            })
+            records.append({
+                "clip_id": f"spoof_gen_{idx}",
+                "channel": "clean",
+                "label": 0,
+                "score": 0.10 + 0.03 * idx,
+                "speaker_id": None,
+                "generator": f"gen_{idx % 3}",
+                "family": "tts",
+            })
+        records.append({
+            "clip_id": "spoof_fam_only",
+            "channel": "clean",
+            "label": 0,
+            "score": 0.22,
+            "speaker_id": None,
+            "generator": None,
+            "family": "legacy_vc",
+        })
+        records.append({
+            "clip_id": "spoof_all_null",
+            "channel": "clean",
+            "label": 0,
+            "score": 0.35,
+            "speaker_id": None,
+            "generator": None,
+            "family": None,
+        })
+
+        with tempfile.TemporaryDirectory() as tmp:
+            gz_path = Path(tmp) / "run.scores.jsonl.gz"
+            with gzip.open(gz_path, "wt", encoding="utf-8") as handle:
+                for row in records:
+                    handle.write(json.dumps(row) + "\n")
+
+            archive = stats_eval.load_scores_archive(gz_path)
+            self.assertTrue(all(isinstance(c, str) and c for c in archive["clusters"]))
+            self.assertIn("legacy_vc", archive["clusters"])
+            self.assertIn("unknown", archive["clusters"])
+
+            def acc_at_half(yt, sc):
+                return float(np.mean((sc >= 0.5) == yt))
+
+            ci = stats_eval.cluster_bootstrap_ci(
+                archive["y_true"],
+                archive["scores"],
+                archive["clusters"],
+                acc_at_half,
+                n_boot=150,
+                seed=2209,
+            )
+            self.assertEqual(ci["n_clusters"], 11)  # 6 speakers + 3 generators + legacy_vc + unknown
+            self.assertEqual(ci["estimate"], 1.0)
+            self.assertGreaterEqual(ci["ci_low"], 0.0)
+            self.assertLessEqual(ci["ci_high"], 1.0)
+
+            paired = stats_eval.paired_cluster_bootstrap_delta(
+                archive["y_true"],
+                archive["scores"],
+                archive["scores"],
+                archive["clusters"],
+                acc_at_half,
+                n_boot=100,
+                seed=2209,
+            )
+            self.assertEqual(paired["delta"], 0.0)
+            self.assertEqual(paired["p_value"], 1.0)
+
+
 class CompareRunsTests(unittest.TestCase):
     def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -475,6 +635,57 @@ class StreamingAdditionsTests(unittest.TestCase):
         self.assertTrue(batched[1]["flagged"])
         self.assertEqual(scorer_t1.score_batch([]), [])
 
+    @unittest.skipUnless(HAS_TORCH, "requires torch")
+    def test_llr_score_mode_and_unbounded_threshold(self) -> None:
+        import torch
+
+        class PairLogitModel(torch.nn.Module):
+            def forward(self, audio):
+                # First sample encodes desired LLR/2 so logit1 - logit0 == audio[:, 0] * 2
+                half_llr = audio[:, 0]
+                logits = torch.stack([-half_llr, half_llr], dim=1)
+                return None, logits
+
+        model = PairLogitModel()
+        with self.assertRaises(ValueError):
+            TorchWindowScorer(model, "cpu", 0.5, score_mode="invalid")
+        for bad_thresh in (float("nan"), float("inf"), float("-inf"), True):
+            with self.assertRaises(ValueError):
+                TorchWindowScorer(model, "cpu", bad_thresh, score_mode="llr")
+
+        scorer = TorchWindowScorer(model, "cpu", -0.5, temperature=1.0, score_mode="llr")
+        self.assertEqual(scorer.score_mode, "llr")
+        self.assertEqual(scorer.threshold, -0.5)
+
+        w_genuine = AudioWindow(0, WINDOW_SAMPLES, (-0.1,) + (0.0,) * (WINDOW_SAMPLES - 1))  # llr = -0.2 >= -0.5
+        w_boundary = AudioWindow(HOP_SAMPLES, HOP_SAMPLES + WINDOW_SAMPLES, (-0.25,) + (0.0,) * (WINDOW_SAMPLES - 1))  # llr = -0.5
+        w_spoof = AudioWindow(2 * HOP_SAMPLES, 2 * HOP_SAMPLES + WINDOW_SAMPLES, (-1.0,) + (0.0,) * (WINDOW_SAMPLES - 1))  # llr = -2.0 < -0.5
+
+        res_gen = scorer.score(w_genuine)
+        self.assertAlmostEqual(res_gen["genuine_score"], -0.2, places=5)
+        expected_prob = 1.0 / (1.0 + math.exp(0.2))
+        self.assertAlmostEqual(res_gen["genuine_prob"], expected_prob, places=5)
+        self.assertAlmostEqual(res_gen["spoof_prob"], 1.0 - expected_prob, places=5)
+        self.assertFalse(res_gen["flagged"])
+
+        res_bnd = scorer.score(w_boundary)
+        self.assertAlmostEqual(res_bnd["genuine_score"], -0.5, places=5)
+        self.assertFalse(res_bnd["flagged"])
+
+        res_spoof = scorer.score(w_spoof)
+        self.assertAlmostEqual(res_spoof["genuine_score"], -2.0, places=5)
+        self.assertTrue(res_spoof["flagged"])
+
+        # Temperature scales LLR: (-2.0) / 2.0 == -1.0
+        scorer_t2 = TorchWindowScorer(model, "cpu", -0.5, temperature=2.0, score_mode="llr")
+        batched = scorer_t2.score_batch([w_genuine, w_spoof], batch_size=2)
+        self.assertAlmostEqual(batched[0]["genuine_score"], -0.1, places=5)
+        self.assertFalse(batched[0]["flagged"])
+        self.assertAlmostEqual(batched[1]["genuine_score"], -1.0, places=5)
+        self.assertTrue(batched[1]["flagged"])
+        self.assertAlmostEqual(batched[1]["genuine_prob"], 1.0 / (1.0 + math.exp(1.0)), places=5)
+        self.assertAlmostEqual(batched[1]["spoof_prob"], 1.0 - batched[1]["genuine_prob"], places=5)
+
 
 class PredictHelpersAndCliTests(unittest.TestCase):
     def test_verdict_aggregation_and_html_report(self) -> None:
@@ -545,6 +756,38 @@ class PredictHelpersAndCliTests(unittest.TestCase):
             )
             loaded = predict.load_threshold_lock(lock_file, weights, config)
             self.assertEqual(loaded["threshold"], 0.62)
+            self.assertEqual(loaded["score_mode"], "softmax")
+
+            # LLR lock supports unbounded finite thresholds (e.g. negative)
+            llr_lock = base / "llr_lock.json"
+            llr_lock.write_text(
+                json.dumps({
+                    "version": "genuine-llr-threshold-v1",
+                    "score_mode": "llr",
+                    "checkpoint_sha256": sha256_file(weights),
+                    "config_sha256": sha256_file(config),
+                    "threshold": -0.5,
+                    "threshold_selected_on": "clean dev llr",
+                }),
+                encoding="utf-8",
+            )
+            loaded_llr = predict.load_threshold_lock(llr_lock, weights, config)
+            self.assertEqual(loaded_llr["threshold"], -0.5)
+            self.assertEqual(loaded_llr["score_mode"], "llr")
+
+            # Softmax lock rejects out-of-range thresholds
+            bad_softmax_lock = base / "bad_softmax_lock.json"
+            bad_softmax_lock.write_text(
+                json.dumps({
+                    "version": "genuine-softmax-threshold-v1",
+                    "checkpoint_sha256": sha256_file(weights),
+                    "config_sha256": sha256_file(config),
+                    "threshold": -0.5,
+                }),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                predict.load_threshold_lock(bad_softmax_lock, weights, config)
 
             weights.write_bytes(b"tampered-weights")
             with self.assertRaises(ValueError):
@@ -597,11 +840,156 @@ class PredictHelpersAndCliTests(unittest.TestCase):
                     device_name="cpu",
                 )
             self.assertEqual(result["verdict"], "GENUINE")
+            self.assertEqual(result["score_mode"], "softmax")
             self.assertEqual(result["total_windows"], 1)
             self.assertEqual(result["audio"]["original_sample_rate"], 8000)
             self.assertEqual(result["audio"]["sample_rate"], 16000)
             self.assertGreater(result["genuine_probability"], 0.5)
             self.assertLess(result["spoof_probability"], 0.5)
+
+    @unittest.skipUnless(HAS_PREDICT_DEPS, "requires torch, numpy, soundfile, scipy")
+    def test_run_prediction_llr_lock_temp_warning_and_no_overwrite(self) -> None:
+        import torch
+
+        class TinyLLRModel(torch.nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                # logit1 - logit0 = -0.2 (above -0.5 LLR threshold -> GENUINE)
+                self.bias = torch.nn.Parameter(torch.tensor([0.1, -0.1]))
+
+            def forward(self, audio):
+                return audio, self.bias.unsqueeze(0).expand(audio.shape[0], -1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            wav_path = base / "clip.wav"
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setparams((1, 2, 16000, 0, "NONE", ""))
+                wf.writeframes(_pcm(4000, 32_000))
+
+            weights = base / "best.pth"
+            torch.save(TinyLLRModel().state_dict(), weights)
+            config = base / "config.json"
+            config.write_text(
+                json.dumps({"model_config": {"nb_samp": WINDOW_SAMPLES, "architecture": "tiny"}}),
+                encoding="utf-8",
+            )
+
+            llr_lock = base / "llr_lock.json"
+            llr_lock.write_text(
+                json.dumps({
+                    "version": "genuine-llr-threshold-v1",
+                    "score_mode": "llr",
+                    "checkpoint_sha256": sha256_file(weights),
+                    "config_sha256": sha256_file(config),
+                    "threshold": -0.5,
+                    "threshold_selected_on": "clean dev llr",
+                }),
+                encoding="utf-8",
+            )
+
+            with patch("train_turkish.build_model", side_effect=lambda cfg, dev: TinyLLRModel().to(dev)):
+                result = predict.run_prediction(
+                    audio_path=wav_path,
+                    weights_path=weights,
+                    config_path=config,
+                    lock_path=llr_lock,
+                    device_name="cpu",
+                )
+            self.assertEqual(result["score_mode"], "llr")
+            self.assertEqual(result["verdict"], "GENUINE")
+            self.assertAlmostEqual(result["genuine_score"], -0.2, places=5)
+            expected_gen_prob = 1.0 / (1.0 + math.exp(0.2))
+            self.assertAlmostEqual(result["genuine_probability"], expected_gen_prob, places=5)
+            self.assertAlmostEqual(result["spoof_probability"], 1.0 - expected_gen_prob, places=5)
+            self.assertAlmostEqual(
+                result["spoof_threshold"],
+                1.0 - (1.0 / (1.0 + math.exp(0.5))),
+                places=5,
+            )
+            self.assertIn("Genuine LLR", predict.render_terminal_summary(result))
+            self.assertIn("Genuine LLR Threshold", predict.render_html_report(result))
+
+            # Softmax lock with threshold != 0.5 and temperature != 1.0 warns on stderr
+            softmax_lock = base / "softmax_lock.json"
+            softmax_lock.write_text(
+                json.dumps({
+                    "version": "genuine-softmax-threshold-v1",
+                    "checkpoint_sha256": sha256_file(weights),
+                    "config_sha256": sha256_file(config),
+                    "threshold": 0.65,
+                }),
+                encoding="utf-8",
+            )
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stderr(stderr_buf):
+                with patch("train_turkish.build_model", side_effect=lambda cfg, dev: TinyLLRModel().to(dev)):
+                    predict.run_prediction(
+                        audio_path=wav_path,
+                        weights_path=weights,
+                        config_path=config,
+                        lock_path=softmax_lock,
+                        temperature=2.0,
+                        device_name="cpu",
+                    )
+            self.assertIn("WARNING", stderr_buf.getvalue())
+            self.assertIn("decision boundary", stderr_buf.getvalue())
+
+            # Matching temperature in lock suppresses the warning
+            softmax_lock_matched = base / "softmax_lock_matched.json"
+            softmax_lock_matched.write_text(
+                json.dumps({
+                    "version": "genuine-softmax-threshold-v1",
+                    "checkpoint_sha256": sha256_file(weights),
+                    "config_sha256": sha256_file(config),
+                    "threshold": 0.65,
+                    "temperature": 2.0,
+                }),
+                encoding="utf-8",
+            )
+            stderr_matched = io.StringIO()
+            with contextlib.redirect_stderr(stderr_matched):
+                with patch("train_turkish.build_model", side_effect=lambda cfg, dev: TinyLLRModel().to(dev)):
+                    predict.run_prediction(
+                        audio_path=wav_path,
+                        weights_path=weights,
+                        config_path=config,
+                        lock_path=softmax_lock_matched,
+                        temperature=2.0,
+                        device_name="cpu",
+                    )
+            self.assertEqual(stderr_matched.getvalue(), "")
+
+            # CLI refuses overwrite unless --overwrite is provided
+            out_json = base / "report.json"
+            out_html = base / "report.html"
+            out_json.write_text("existing-json", encoding="utf-8")
+            out_html.write_text("existing-html", encoding="utf-8")
+
+            cli_args = [
+                str(wav_path),
+                "--weights", str(weights),
+                "--config", str(config),
+                "--lock", str(llr_lock),
+                "--device", "cpu",
+                "--json-output", str(out_json),
+                "--html-report", str(out_html),
+            ]
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    predict.main(cli_args)
+            self.assertNotEqual(cm.exception.code, 0)
+            self.assertEqual(out_json.read_text(encoding="utf-8"), "existing-json")
+            self.assertEqual(out_html.read_text(encoding="utf-8"), "existing-html")
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                with patch("train_turkish.build_model", side_effect=lambda cfg, dev: TinyLLRModel().to(dev)):
+                    rc = predict.main([*cli_args, "--overwrite"])
+            self.assertEqual(rc, 0)
+            saved = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(saved["score_mode"], "llr")
+            self.assertEqual(saved["verdict"], "GENUINE")
+            self.assertIn("<svg", out_html.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -168,8 +168,8 @@ class ProtocolMetadataAuditTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr)
 
             payload = json.loads(output.read_text(encoding="utf-8"))
-            self.assertFalse(payload["shortcut_warning"])
-            self.assertEqual(payload["sci_01_status"], "METADATA_SHORTCUTS_OK")
+            self.assertTrue(payload["shortcut_warning"])
+            self.assertEqual(payload["sci_01_status"], "OPEN")
             self.assertIn("acoustic_probes", payload)
             self.assertIn("acoustic_shortcut_warning", payload)
             self.assertIn("top_acoustic_leaks", payload)

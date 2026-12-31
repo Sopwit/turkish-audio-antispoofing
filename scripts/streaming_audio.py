@@ -95,8 +95,23 @@ class RemoteAudioWindows:
 class TorchWindowScorer:
     """AASIST-L PyTorch scoring with an already-selected genuine-score threshold."""
 
-    def __init__(self, model, device, threshold, temperature: float = 1.0):
-        if isinstance(threshold, bool) or not isfinite(threshold) or not 0 <= threshold <= 1:
+    def __init__(
+        self,
+        model,
+        device,
+        threshold,
+        temperature: float = 1.0,
+        score_mode: str = "softmax",
+    ):
+        if score_mode not in ("softmax", "llr"):
+            raise ValueError(f"Unsupported score_mode: {score_mode!r}; expected 'softmax' or 'llr'")
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not isfinite(threshold)
+        ):
+            raise ValueError("Expected a finite genuine-score threshold")
+        if score_mode == "softmax" and not 0 <= threshold <= 1:
             raise ValueError("Expected a frozen genuine-score threshold in [0, 1]")
         if (
             isinstance(temperature, bool)
@@ -107,8 +122,31 @@ class TorchWindowScorer:
             raise ValueError("Expected a finite positive temperature")
         self.model = model.to(device).eval()
         self.device = device
-        self.threshold = threshold
+        self.threshold = float(threshold)
         self.temperature = float(temperature)
+        self.score_mode = score_mode
+
+    def _logits_to_scores(self, logits):
+        import torch
+
+        if self.score_mode == "llr":
+            llr = (logits[:, 1] - logits[:, 0]) / self.temperature
+            return llr, torch.sigmoid(llr)
+        probs = torch.softmax(logits / self.temperature, dim=1)[:, 1]
+        return probs, probs
+
+    def _build_result(self, window, genuine_score: float, genuine_prob: float) -> dict:
+        if not (isfinite(genuine_score) and isfinite(genuine_prob)):
+            raise ValueError("AASIST-L produced a non-finite genuine score")
+        return {
+            "start_sample": window.start_sample,
+            "end_sample": window.end_sample,
+            "genuine_score": genuine_score,
+            "genuine_prob": genuine_prob,
+            "spoof_prob": float(1.0 - genuine_prob),
+            "score_mode": self.score_mode,
+            "flagged": genuine_score < self.threshold,
+        }
 
     def score(self, window):
         import torch
@@ -118,11 +156,10 @@ class TorchWindowScorer:
         with torch.inference_mode():
             audio = torch.tensor(window.pcm, dtype=torch.float32, device=self.device).unsqueeze(0)
             _, logits = self.model(audio)
-            genuine = torch.softmax(logits / self.temperature, dim=1)[0, 1].item()
-        if not isfinite(genuine):
-            raise ValueError("AASIST-L produced a non-finite genuine score")
-        return {"start_sample": window.start_sample, "end_sample": window.end_sample,
-                "genuine_score": genuine, "flagged": genuine < self.threshold}
+            scores_t, probs_t = self._logits_to_scores(logits)
+            genuine = float(scores_t[0].item())
+            genuine_prob = float(probs_t[0].item())
+        return self._build_result(window, genuine, genuine_prob)
 
     def score_batch(self, windows, *, batch_size: int = 8):
         """Score a sequence of AudioWindow items in mini-batches."""
@@ -151,14 +188,9 @@ class TorchWindowScorer:
                     raise ValueError(
                         f"Model returned {logits.shape[0]} rows for batch size {len(chunk)}"
                     )
-                scores = torch.softmax(logits / self.temperature, dim=1)[:, 1].detach().cpu().tolist()
-                for window, genuine in zip(chunk, scores):
-                    if not isfinite(genuine):
-                        raise ValueError("AASIST-L produced a non-finite genuine score")
-                    results.append({
-                        "start_sample": window.start_sample,
-                        "end_sample": window.end_sample,
-                        "genuine_score": float(genuine),
-                        "flagged": float(genuine) < self.threshold,
-                    })
+                scores_t, probs_t = self._logits_to_scores(logits)
+                scores = scores_t.detach().cpu().tolist()
+                probs = probs_t.detach().cpu().tolist()
+                for window, genuine, genuine_prob in zip(chunk, scores, probs):
+                    results.append(self._build_result(window, float(genuine), float(genuine_prob)))
         return results

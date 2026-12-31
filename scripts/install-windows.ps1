@@ -788,7 +788,7 @@ for folder in ('girenit-tts-tr-synthetic','MLAAD','commonvoice_17_tr_fixed',
                'commonvoice_27_tr_fixed','commonvoice_28_tr_full',
                'Real-TurnTurk','FLEURS_TR','Synthetic_Turkish_TTS_Data',
                'turkic_languages_model'):
-    base = raw if folder in {"Synthetic_Turkish_TTS_Data", "turkic_languages_model"} else data
+    base = raw if folder in {"Real-TurnTurk", "Synthetic_Turkish_TTS_Data", "turkic_languages_model"} else data
     path = base / folder
     if not path.exists():
         print(folder, 'YOK (opsiyonel olabilir)')

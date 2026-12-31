@@ -17,7 +17,7 @@ from aasist_protocol import config_fingerprint, experiment_settings, require_cle
 from metrics import brier_score, classification_metrics, expected_calibration_error, min_dcf
 from project_paths import audio_path
 from reproducibility import git_commit_info, portable_path, write_gzip_deterministic
-from train_turkish import TurkishAudioDataset, build_model, load_manifest
+from train_turkish import TurkishAudioDataset, build_model, collate_multicrop, load_manifest
 
 
 LOCK_VERSION = "genuine-softmax-threshold-v1"
@@ -67,20 +67,48 @@ def parse_channel_spec(spec: str) -> tuple[str, Path]:
     return name, Path(raw_path)
 
 
-def score(model, rows, samples, batch_size, device, score_mode="softmax"):
+def score(model, rows, samples, batch_size, device, score_mode="softmax", multi_crop=False):
     if score_mode not in ("softmax", "llr"):
         raise ValueError(f"Unsupported score_mode: {score_mode!r}")
-    loader = DataLoader(TurkishAudioDataset(rows, samples, training=False), batch_size=batch_size)
+    dataset = TurkishAudioDataset(rows, samples, training=False, multi_crop=multi_crop)
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        collate_fn=collate_multicrop if multi_crop else None,
+    )
     scores = []
     with torch.inference_mode():
-        for audio, _ in loader:
-            _, logits = model(audio.to(device))
+        for batch in loader:
+            if multi_crop:
+                flat_audio, crop_counts, _ = batch
+                if flat_audio.size(0) > batch_size:
+                    logit_parts = []
+                    for start in range(0, flat_audio.size(0), batch_size):
+                        chunk = flat_audio[start:start + batch_size].to(device)
+                        _, chunk_logits = model(chunk)
+                        logit_parts.append(chunk_logits)
+                    flat_logits = torch.cat(logit_parts, dim=0)
+                else:
+                    _, flat_logits = model(flat_audio.to(device))
+                logits = torch.stack(
+                    [clip_logits.mean(dim=0) for clip_logits in torch.split(flat_logits, crop_counts, dim=0)],
+                    dim=0,
+                )
+            else:
+                audio, _ = batch
+                _, logits = model(audio.to(device))
             if score_mode == "llr":
                 batch_scores = logits[:, 1] - logits[:, 0]
             else:
                 batch_scores = torch.softmax(logits, dim=1)[:, 1]
             scores.extend(batch_scores.cpu().tolist())
     return scores
+
+
+def _score_rows(model, rows, samples, batch_size, device, score_mode, multi_crop):
+    if multi_crop:
+        return score(model, rows, samples, batch_size, device, score_mode, multi_crop=True)
+    return score(model, rows, samples, batch_size, device, score_mode)
 
 
 def paired_rows(path, clean, expected_channel):
@@ -260,6 +288,11 @@ def main():
     parser.add_argument("--channel", action="append", default=[], help="Repeatable NAME=PATH channel manifest")
     parser.add_argument("--external-real", type=Path, action="append", default=[])
     parser.add_argument("--score-mode", choices=("softmax", "llr"), default="softmax")
+    parser.add_argument(
+        "--multi-crop-eval",
+        action="store_true",
+        help="Average raw logits across up to 3 overlapping windows on clips longer than nb_samp",
+    )
     parser.add_argument("--save-scores", type=Path, help="Write deterministic gzipped per-clip JSONL score archive")
     parser.add_argument("--seed", type=int, default=None, help="Training seed (defaults to sibling metrics.json)")
     parser.add_argument("--batch-size", type=int, default=8)
@@ -300,9 +333,20 @@ def main():
                 parser.error(f"Named arm {args.arm} requires metrics.json beside --weights: {metrics_path}")
             run = json.loads(metrics_path.read_text(encoding="utf-8"))
             arm = protocol["arms"][args.arm]
+            expected_steps = arm["optimizer_steps"]
+            ckpt_steps = run.get("checkpoint_optimizer_steps")
+            if run.get("checkpoint_selection") == "best_dev_eer":
+                steps_ok = (
+                    type(run.get("optimizer_steps")) is int
+                    and run.get("optimizer_steps") == expected_steps
+                    and type(ckpt_steps) is int
+                    and 1 <= ckpt_steps <= expected_steps
+                )
+            else:
+                steps_ok = type(ckpt_steps) is int and ckpt_steps == expected_steps
             if (run.get("arm") != args.arm or run.get("experiment") != protocol["version"]
                     or run.get("checkpoint_sha256") != sha256(args.weights)
-                    or run.get("checkpoint_optimizer_steps") != arm["optimizer_steps"]
+                    or not steps_ok
                     or run.get("initial_checkpoint_sha256") != protocol["initial_checkpoint_sha256"]
                     or (args.freeze and run.get("manifest_sha256") != sha256(args.manifest))):
                 parser.error("Checkpoint and recorded training protocol do not match the named arm")
@@ -342,7 +386,7 @@ def main():
     git_info = git_commit_info()
 
     if args.freeze:
-        scores = score(model, records, samples, args.batch_size, device, args.score_mode)
+        scores = _score_rows(model, records, samples, args.batch_size, device, args.score_mode, args.multi_crop_eval)
         threshold_desc = (
             "clean dev, maximum balanced accuracy, genuine score"
             if args.score_mode == "softmax"
@@ -351,6 +395,7 @@ def main():
         lock_payload = {
             **fingerprint,
             "score_mode": args.score_mode,
+            "multi_crop_eval": bool(args.multi_crop_eval),
             "seed": resolved_seed,
             "git": git_info,
             "threshold": choose_threshold([row["label"] for row in records], scores, args.score_mode),
@@ -371,6 +416,7 @@ def main():
     output = {
         **fingerprint,
         "score_mode": args.score_mode,
+        "multi_crop_eval": bool(args.multi_crop_eval),
         "seed": resolved_seed,
         "git": git_info,
         "manifest_sha256": sha256(args.manifest),
@@ -387,7 +433,7 @@ def main():
     archived_scores: list[dict] = []
     for name, rows in conditions.items():
         print(f"Scoring {len(rows)} {name} test clips", flush=True)
-        scores = score(model, rows, samples, args.batch_size, device, args.score_mode)
+        scores = _score_rows(model, rows, samples, args.batch_size, device, args.score_mode, args.multi_crop_eval)
         output["test"][name] = metrics(rows, scores, threshold, args.score_mode)
         if args.save_scores:
             archived_scores.extend(
@@ -417,7 +463,7 @@ def main():
             raise ValueError(f"External genuine manifest is empty or repeated: {path}")
         if partition_keys(external).intersection(lock["dev_membership_hashes"]):
             raise ValueError(f"External control overlaps threshold-selection dev: {path}")
-        scores = score(model, external, samples, args.batch_size, device, args.score_mode)
+        scores = _score_rows(model, external, samples, args.batch_size, device, args.score_mode, args.multi_crop_eval)
         output["external_real"][path.name] = external_real_metrics(external, scores, threshold, sha256(path))
         if args.save_scores:
             archived_scores.extend(

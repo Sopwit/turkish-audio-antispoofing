@@ -24,7 +24,7 @@ _T95 = {
     10: 2.228,
 }
 
-CONSISTENCY_KEYS = ("arm", "manifest_sha256", "config_sha256")
+CONSISTENCY_KEYS = ("arm", "manifest_sha256", "config_sha256", "score_mode")
 
 BOUNDED_01_METRICS = frozenset({
     "accuracy",
@@ -173,6 +173,34 @@ def aggregate_runs(
         "inputs": sources,
         "conditions": summary,
     }
+    score_modes = [
+        payload["score_mode"]
+        for _, payload in loaded_payloads
+        if payload.get("score_mode") is not None
+    ]
+    if len(score_modes) == len(loaded_payloads) and len(set(score_modes)) == 1:
+        result["score_mode"] = score_modes[0]
+    git_values = [
+        payload["git"]
+        for _, payload in loaded_payloads
+        if payload.get("git") is not None
+    ]
+    if git_values:
+        unique_git: list[object] = []
+        seen_git: set[str] = set()
+        for entry in git_values:
+            digest = json.dumps(entry, sort_keys=True)
+            if digest not in seen_git:
+                seen_git.add(digest)
+                unique_git.append(entry)
+        git_summary: object = (
+            unique_git[0]
+            if len(unique_git) == 1 and len(git_values) == len(loaded_payloads)
+            else unique_git
+        )
+        result["git"] = git_summary
+        if metadata:
+            metadata["git"] = git_summary
     if metadata:
         result["metadata"] = metadata
     return result
@@ -186,7 +214,7 @@ def main() -> int:
     parser.add_argument(
         "--allow-mixed",
         action="store_true",
-        help="Allow aggregating runs with differing arm, manifest_sha256, or config_sha256",
+        help="Allow aggregating runs with differing arm, manifest_sha256, config_sha256, or score_mode",
     )
     args = parser.parse_args()
     if args.output.exists():

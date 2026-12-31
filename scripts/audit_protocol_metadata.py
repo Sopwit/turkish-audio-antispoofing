@@ -373,6 +373,15 @@ def audit_manifest(
         result["acoustic_probes"] = acoustic_probes
         result["acoustic_shortcut_warning"] = acoustic_shortcut_warning
         result["top_acoustic_leaks"] = top_acoustic_leaks
+        if acoustic_shortcut_warning:
+            if not shortcut_warning:
+                result["warning_note"] = (
+                    f"{warning_note} "
+                    "AKUSTIK KISAYOL UYARISI: Dalga formu duzeyinde akustik kisayol esigi asildi; "
+                    "SCI-01 acik kalir."
+                )
+            result["shortcut_warning"] = True
+            result["sci_01_status"] = "OPEN"
     return result
 
 

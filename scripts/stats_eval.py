@@ -6,8 +6,11 @@ can be imported cleanly under bare Python without scientific packages installed.
 
 from __future__ import annotations
 
+import gzip
+import json
 import math
 from collections import defaultdict
+from pathlib import Path
 from typing import Any, Callable, Sequence
 
 
@@ -355,4 +358,77 @@ def paired_cluster_bootstrap_delta(
         "p_value": p_value,
         "n_boot": int(n_boot),
         "n_clusters": int(n_clusters),
+    }
+
+
+def load_scores_archive(
+    path: str | Path,
+    *,
+    channel: str | None = None,
+) -> dict[str, list[Any]]:
+    """Load a ``.scores.jsonl.gz`` or ``.jsonl`` archive into aligned lists and rows.
+
+    Every loaded row receives a safe non-null ``"cluster"`` key using the
+    fallback ``speaker_id -> generator -> family -> "unknown"`` so synthetic
+    rows with ``speaker_id=None`` never fail in :func:`cluster_bootstrap_ci` or
+    :func:`paired_cluster_bootstrap_delta`.
+    """
+    archive_path = Path(path)
+    if not archive_path.is_file():
+        raise FileNotFoundError(f"Scores archive not found: {archive_path}")
+
+    is_gzip = archive_path.suffix == ".gz"
+    if not is_gzip:
+        with archive_path.open("rb") as probe:
+            is_gzip = probe.read(2) == b"\x1f\x8b"
+
+    opener = gzip.open if is_gzip else open
+    rows: list[dict[str, Any]] = []
+    clip_ids: list[Any] = []
+    channels: list[Any] = []
+    y_true: list[int] = []
+    scores: list[float] = []
+    clusters: list[str] = []
+
+    with opener(archive_path, "rt", encoding="utf-8") as handle:
+        for line_no, raw_line in enumerate(handle, start=1):
+            line = raw_line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise ValueError(f"Expected JSON object on line {line_no} of {archive_path}")
+            if channel is not None and row.get("channel") != channel:
+                continue
+
+            label = row.get("label")
+            if isinstance(label, bool) or not isinstance(label, int) or label not in (0, 1):
+                raise ValueError(f"Invalid binary label on line {line_no} of {archive_path}: {label!r}")
+
+            score_val = row.get("score")
+            if (
+                isinstance(score_val, bool)
+                or not isinstance(score_val, (int, float))
+                or not math.isfinite(score_val)
+            ):
+                raise ValueError(
+                    f"Invalid finite score on line {line_no} of {archive_path}: {score_val!r}"
+                )
+
+            cluster = str(row.get("speaker_id") or row.get("generator") or row.get("family") or "unknown")
+            enriched = {**row, "cluster": cluster}
+            rows.append(enriched)
+            clip_ids.append(row.get("clip_id"))
+            channels.append(row.get("channel"))
+            y_true.append(int(label))
+            scores.append(float(score_val))
+            clusters.append(cluster)
+
+    return {
+        "rows": rows,
+        "clip_ids": clip_ids,
+        "channels": channels,
+        "y_true": y_true,
+        "scores": scores,
+        "clusters": clusters,
     }

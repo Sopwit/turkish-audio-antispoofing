@@ -30,6 +30,22 @@ from streaming_audio import (  # noqa: E402
 )
 
 SOFTMAX_LOCK_VERSION = "genuine-softmax-threshold-v1"
+LLR_LOCK_VERSION = "genuine-llr-threshold-v1"
+
+
+def _sigmoid(value: float) -> float:
+    """Numerically stable logistic sigmoid for mapping LLR to display probability."""
+    if value >= 0.0:
+        z = math.exp(-value)
+        return 1.0 / (1.0 + z)
+    z = math.exp(value)
+    return z / (1.0 + z)
+
+
+def _display_spoof_threshold(threshold: float, score_mode: str) -> float:
+    if score_mode == "llr":
+        return float(1.0 - _sigmoid(threshold))
+    return float(1.0 - threshold)
 
 
 def resolve_device(requested: str) -> str:
@@ -129,7 +145,7 @@ def load_threshold_lock(
     weights_path: Path,
     config_path: Path,
 ) -> dict[str, Any]:
-    """Validate and load a frozen genuine-softmax threshold lock JSON."""
+    """Validate and load a frozen genuine-softmax or genuine-LLR threshold lock JSON."""
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     if not isinstance(lock, dict):
         raise ValueError("Threshold lock must be a JSON object")
@@ -142,9 +158,27 @@ def load_threshold_lock(
         raise ValueError("Threshold lock config_sha256 does not match --config")
 
     version = lock.get("version")
-    if version is not None and version != SOFTMAX_LOCK_VERSION:
+    lock_score_mode = lock.get("score_mode")
+    if version == SOFTMAX_LOCK_VERSION:
+        score_mode = "softmax"
+    elif version == LLR_LOCK_VERSION:
+        score_mode = "llr"
+    elif version is None:
+        if lock_score_mode is None:
+            score_mode = "softmax"
+        elif lock_score_mode in ("softmax", "llr"):
+            score_mode = str(lock_score_mode)
+        else:
+            raise ValueError(f"Unsupported threshold lock score_mode: {lock_score_mode!r}")
+    else:
         raise ValueError(
-            f"predict.py requires a softmax threshold lock ({SOFTMAX_LOCK_VERSION!r}), got {version!r}"
+            f"Unsupported threshold lock version {version!r}; expected "
+            f"{SOFTMAX_LOCK_VERSION!r} or {LLR_LOCK_VERSION!r}"
+        )
+
+    if lock_score_mode is not None and lock_score_mode != score_mode:
+        raise ValueError(
+            f"Threshold lock version {version!r} conflicts with score_mode {lock_score_mode!r}"
         )
 
     threshold = lock.get("threshold")
@@ -152,12 +186,27 @@ def load_threshold_lock(
         isinstance(threshold, bool)
         or not isinstance(threshold, (int, float))
         or not math.isfinite(threshold)
-        or not (0.0 <= threshold <= 1.0)
     ):
         raise ValueError("Threshold lock contains an invalid genuine-score threshold")
+    if score_mode == "softmax" and not (0.0 <= threshold <= 1.0):
+        raise ValueError("Threshold lock contains an invalid genuine-score threshold")
+
+    lock_temperature = lock.get("temperature")
+    if lock_temperature is not None:
+        if (
+            isinstance(lock_temperature, bool)
+            or not isinstance(lock_temperature, (int, float))
+            or not math.isfinite(lock_temperature)
+            or lock_temperature <= 0.0
+        ):
+            raise ValueError("Threshold lock contains an invalid temperature")
+        lock_temperature = float(lock_temperature)
 
     return {
         "threshold": float(threshold),
+        "score_mode": score_mode,
+        "lock_version": version or (LLR_LOCK_VERSION if score_mode == "llr" else SOFTMAX_LOCK_VERSION),
+        "lock_temperature": lock_temperature,
         "threshold_source": "lock",
         "lock_path": portable_path(lock_path),
         "lock_sha256": sha256_file(lock_path),
@@ -170,12 +219,26 @@ def load_threshold_lock(
 def aggregate_window_scores(
     window_scores: list[dict[str, Any]],
     threshold: float,
+    *,
+    score_mode: str = "softmax",
 ) -> dict[str, Any]:
     """Aggregate per-window genuine scores into a clip-level verdict and timeline."""
+    if score_mode not in ("softmax", "llr"):
+        raise ValueError(f"Unsupported score_mode: {score_mode!r}")
+
     timeline: list[dict[str, Any]] = []
     for idx, item in enumerate(window_scores):
-        genuine = float(item["genuine_score"])
-        spoof = float(1.0 - genuine)
+        raw_score = float(item["genuine_score"])
+        if "genuine_prob" in item:
+            genuine_prob = float(item["genuine_prob"])
+        elif score_mode == "llr":
+            genuine_prob = _sigmoid(raw_score)
+        else:
+            genuine_prob = raw_score
+        if "spoof_prob" in item:
+            spoof_prob = float(item["spoof_prob"])
+        else:
+            spoof_prob = float(1.0 - genuine_prob)
         start_s = item["start_sample"] / float(SAMPLE_RATE)
         end_s = item["end_sample"] / float(SAMPLE_RATE)
         flagged = bool(item["flagged"])
@@ -185,8 +248,9 @@ def aggregate_window_scores(
             "end_sample": int(item["end_sample"]),
             "start_s": start_s,
             "end_s": end_s,
-            "genuine_probability": genuine,
-            "spoof_probability": spoof,
+            "genuine_score": raw_score,
+            "genuine_probability": genuine_prob,
+            "spoof_probability": spoof_prob,
             "flagged": flagged,
             "verdict": "SPOOF" if flagged else "GENUINE",
         })
@@ -194,6 +258,8 @@ def aggregate_window_scores(
     if not timeline:
         return {
             "verdict": "ABSTAIN_NO_SPEECH",
+            "score_mode": score_mode,
+            "genuine_score": None,
             "genuine_probability": None,
             "spoof_probability": None,
             "max_window_spoof_probability": None,
@@ -202,13 +268,19 @@ def aggregate_window_scores(
             "windows": [],
         }
 
-    mean_genuine = sum(w["genuine_probability"] for w in timeline) / len(timeline)
+    mean_score = sum(w["genuine_score"] for w in timeline) / len(timeline)
+    if score_mode == "llr":
+        mean_genuine = _sigmoid(mean_score)
+    else:
+        mean_genuine = sum(w["genuine_probability"] for w in timeline) / len(timeline)
     mean_spoof = 1.0 - mean_genuine
     max_spoof = max(w["spoof_probability"] for w in timeline)
     flagged_count = sum(1 for w in timeline if w["flagged"])
-    verdict = "SPOOF" if mean_genuine < threshold else "GENUINE"
+    verdict = "SPOOF" if mean_score < threshold else "GENUINE"
     return {
         "verdict": verdict,
+        "score_mode": score_mode,
+        "genuine_score": float(mean_score),
         "genuine_probability": float(mean_genuine),
         "spoof_probability": float(mean_spoof),
         "max_window_spoof_probability": float(max_spoof),
@@ -221,8 +293,13 @@ def aggregate_window_scores(
 def render_terminal_summary(result: dict[str, Any], *, bar_width: int = 24) -> str:
     """Format a clean TÜBİTAK demo summary card and ASCII risk timeline."""
     verdict = result["verdict"]
-    threshold = result["threshold"]
-    spoof_threshold = 1.0 - threshold
+    score_mode = result.get("score_mode", "softmax")
+    threshold = float(result["threshold"])
+    spoof_threshold = (
+        float(result["spoof_threshold"])
+        if result.get("spoof_threshold") is not None
+        else _display_spoof_threshold(threshold, score_mode)
+    )
     audio_info = result["audio"]
     prov = result["provenance"]
 
@@ -239,12 +316,22 @@ def render_terminal_summary(result: dict[str, Any], *, bar_width: int = 24) -> s
     else:
         lines.append(f"  Spoof Prob       : {result['spoof_probability']:.4f} (max window: {result['max_window_spoof_probability']:.4f})")
         lines.append(f"  Genuine Prob     : {result['genuine_probability']:.4f}")
-    thresh_label = (
-        f"genuine >= {threshold:.4f} (spoof > {spoof_threshold:.4f})"
-        if result["threshold_source"] == "lock"
-        else f"genuine >= {threshold:.4f} [UNSAFE OVERRIDE]"
-    )
+        if score_mode == "llr" and result.get("genuine_score") is not None:
+            lines.append(f"  Genuine LLR      : {result['genuine_score']:.4f}")
+    if score_mode == "llr":
+        thresh_label = (
+            f"genuine LLR >= {threshold:.4f} (spoof prob > {spoof_threshold:.4f})"
+            if result["threshold_source"] == "lock"
+            else f"genuine LLR >= {threshold:.4f} [UNSAFE OVERRIDE]"
+        )
+    else:
+        thresh_label = (
+            f"genuine >= {threshold:.4f} (spoof > {spoof_threshold:.4f})"
+            if result["threshold_source"] == "lock"
+            else f"genuine >= {threshold:.4f} [UNSAFE OVERRIDE]"
+        )
     lines.extend([
+        f"  Score Mode       : {score_mode}",
         f"  Threshold        : {thresh_label}",
         f"  Temperature      : {result['temperature']:.4f}",
         f"  Inference / RTF  : {result['inference_seconds']:.3f}s / RTF {result['rtf']:.4f} ({prov['device']})",
@@ -278,7 +365,12 @@ def _render_svg_timeline(result: dict[str, Any]) -> str:
     plot_h = height - pad_t - pad_b
 
     duration = max(float(result["audio"]["duration_s"]), 1e-3)
-    spoof_threshold = 1.0 - float(result["threshold"])
+    score_mode = result.get("score_mode", "softmax")
+    spoof_threshold = (
+        float(result["spoof_threshold"])
+        if result.get("spoof_threshold") is not None
+        else _display_spoof_threshold(float(result["threshold"]), score_mode)
+    )
     windows = result["windows"]
 
     def x_px(sec: float) -> float:
@@ -411,6 +503,8 @@ def render_html_report(result: dict[str, Any]) -> str:
     e = html.escape
     git_commit = str((prov.get("git") or {}).get("commit") or "-")
     lock_sha = str(prov.get("lock_sha256") or "UNSAFE_OVERRIDE")
+    score_mode = str(result.get("score_mode") or "softmax")
+    threshold_kpi_label = "Genuine LLR Threshold" if score_mode == "llr" else "Genuine Threshold"
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -454,7 +548,7 @@ def render_html_report(result: dict[str, Any]) -> str:
   <div class="card grid">
     <div class="kpi"><div class="kpi-label">Spoof Probability</div><div class="kpi-val">{e(spoof_str)}</div></div>
     <div class="kpi"><div class="kpi-label">Genuine Probability</div><div class="kpi-val">{e(genuine_str)}</div></div>
-    <div class="kpi"><div class="kpi-label">Genuine Threshold</div><div class="kpi-val">{result['threshold']:.4f}</div></div>
+    <div class="kpi"><div class="kpi-label">{e(threshold_kpi_label)}</div><div class="kpi-val">{result['threshold']:.4f}</div></div>
     <div class="kpi"><div class="kpi-label">RTF / Latency</div><div class="kpi-val">{result['rtf']:.4f} ({result['inference_seconds']:.2f}s)</div></div>
     <div class="kpi"><div class="kpi-label">Flagged Windows</div><div class="kpi-val">{result['flagged_windows']} / {result['total_windows']}</div></div>
   </div>
@@ -477,6 +571,7 @@ def render_html_report(result: dict[str, Any]) -> str:
       <div class="prov-key">Config SHA-256</div><div class="prov-val">{e(str(prov['config_sha256']))}</div>
       <div class="prov-key">Threshold Lock SHA-256</div><div class="prov-val">{e(lock_sha)}</div>
       <div class="prov-key">Threshold Source</div><div class="prov-val">{e(str(result['threshold_source']))}</div>
+      <div class="prov-key">Score Mode</div><div class="prov-val">{e(score_mode)}</div>
       <div class="prov-key">Temperature</div><div class="prov-val">{result['temperature']:.4f}</div>
       <div class="prov-key">Device</div><div class="prov-val">{e(str(prov['device']))}</div>
       <div class="prov-key">Git Commit</div><div class="prov-val">{e(git_commit)}</div>
@@ -518,13 +613,38 @@ def run_prediction(
     if lock_path is not None:
         lock_info = load_threshold_lock(lock_path, weights_path, config_path)
         threshold = lock_info["threshold"]
+        score_mode = lock_info["score_mode"]
+        if (
+            score_mode == "softmax"
+            and not math.isclose(float(temperature), 1.0, rel_tol=0.0, abs_tol=1e-9)
+            and not math.isclose(threshold, 0.5, rel_tol=0.0, abs_tol=1e-9)
+            and (
+                lock_info["lock_temperature"] is None
+                or not math.isclose(
+                    lock_info["lock_temperature"],
+                    float(temperature),
+                    rel_tol=0.0,
+                    abs_tol=1e-9,
+                )
+            )
+        ):
+            print(
+                f"WARNING: --temperature={float(temperature):.4f} is used with a softmax threshold lock "
+                f"(threshold={threshold:.4f} != 0.5) that has no matching temperature; "
+                "temperature scaling shifts the softmax decision boundary.",
+                file=sys.stderr,
+            )
     else:
         assert unsafe_threshold is not None
         if not math.isfinite(unsafe_threshold) or not (0.0 <= unsafe_threshold <= 1.0):
             raise ValueError("--unsafe-threshold must be finite and in [0, 1]")
         threshold = float(unsafe_threshold)
+        score_mode = "softmax"
         lock_info = {
             "threshold": threshold,
+            "score_mode": score_mode,
+            "lock_version": None,
+            "lock_temperature": None,
             "threshold_source": "unsafe_override",
             "lock_path": None,
             "lock_sha256": None,
@@ -550,7 +670,13 @@ def run_prediction(
 
     model = build_model(config, device)
     model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
-    scorer = TorchWindowScorer(model, device, threshold, temperature=temperature)
+    scorer = TorchWindowScorer(
+        model,
+        device,
+        threshold,
+        temperature=temperature,
+        score_mode=score_mode,
+    )
 
     t0 = time.perf_counter()
     window_scores = scorer.score_batch(windows, batch_size=batch_size) if windows else []
@@ -558,12 +684,12 @@ def run_prediction(
     duration_s = float(audio_meta["duration_s"])
     rtf = inference_seconds / duration_s if duration_s > 0.0 else 0.0
 
-    summary = aggregate_window_scores(window_scores, threshold)
+    summary = aggregate_window_scores(window_scores, threshold, score_mode=score_mode)
     return {
         "schema_version": 1,
         **summary,
         "threshold": threshold,
-        "spoof_threshold": 1.0 - threshold,
+        "spoof_threshold": _display_spoof_threshold(threshold, score_mode),
         "threshold_source": lock_info["threshold_source"],
         "temperature": float(temperature),
         "inference_seconds": float(inference_seconds),
@@ -576,6 +702,8 @@ def run_prediction(
             "config_sha256": sha256_file(config_path),
             "lock_path": lock_info["lock_path"],
             "lock_sha256": lock_info["lock_sha256"],
+            "lock_version": lock_info["lock_version"],
+            "score_mode": score_mode,
             "threshold_selected_on": lock_info["threshold_selected_on"],
             "arm": lock_info["arm"],
             "seed": lock_info["seed"],
@@ -598,12 +726,17 @@ def main(argv: list[str] | None = None) -> int:
         type=float,
         help="Explicit genuine-score threshold override in [0, 1] (unverified)",
     )
-    parser.add_argument("--temperature", type=float, default=1.0, help="Softmax temperature (> 0, default: 1.0)")
+    parser.add_argument("--temperature", type=float, default=1.0, help="Softmax/LLR temperature (> 0, default: 1.0)")
     parser.add_argument("--batch-size", type=int, default=8, help="Mini-batch size for window scoring")
     parser.add_argument("--minimum-voiced", type=float, default=0.2, help="Minimum voiced fraction per window")
     parser.add_argument("--no-pad-short", action="store_true", help="Do not wrap-pad short clips (<4.04s)")
     parser.add_argument("--json-output", type=Path, default=None, help="Optional path to save JSON report")
     parser.add_argument("--html-report", type=Path, default=None, help="Optional path to save self-contained HTML report")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Allow overwriting existing --json-output or --html-report files",
+    )
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda", "mps"))
     args = parser.parse_args(argv)
 
@@ -614,6 +747,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("An input audio file path is required")
     if args.batch_size < 1:
         parser.error("--batch-size must be >= 1")
+    if not args.overwrite:
+        for flag, out_path in (("--json-output", args.json_output), ("--html-report", args.html_report)):
+            if out_path is not None and out_path.exists():
+                parser.error(
+                    f"{flag} path already exists (pass --overwrite to replace): {out_path}"
+                )
 
     try:
         result = run_prediction(
@@ -633,15 +772,18 @@ def main(argv: list[str] | None = None) -> int:
 
     print(render_terminal_summary(result))
 
-    if args.json_output is not None:
-        args.json_output.parent.mkdir(parents=True, exist_ok=True)
-        args.json_output.write_text(
-            json.dumps(result, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-    if args.html_report is not None:
-        args.html_report.parent.mkdir(parents=True, exist_ok=True)
-        args.html_report.write_text(render_html_report(result), encoding="utf-8")
+    write_mode = "w" if args.overwrite else "x"
+    try:
+        if args.json_output is not None:
+            args.json_output.parent.mkdir(parents=True, exist_ok=True)
+            with args.json_output.open(write_mode, encoding="utf-8") as handle:
+                handle.write(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+        if args.html_report is not None:
+            args.html_report.parent.mkdir(parents=True, exist_ok=True)
+            with args.html_report.open(write_mode, encoding="utf-8") as handle:
+                handle.write(render_html_report(result))
+    except FileExistsError as error:
+        parser.error(f"Output file already exists (pass --overwrite to replace): {error.filename}")
     return 0
 
 

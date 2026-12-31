@@ -9,6 +9,19 @@ from project_paths import ROOT, audio_path
 
 EXPERIMENT_V1 = ROOT / "aasist-source/config/aasist-l-experiments-v1.json"
 
+V1_CHANNEL_VIEWS = ("real_g711_mulaw", "real_opus")
+V3_CHANNEL_VIEWS = (
+    "real_pstn_g711_alaw",
+    "real_pstn_g711_mulaw",
+    "real_voip_opus_nb_6k",
+    "real_voip_opus_wb_16k",
+    "real_voip_opus_swb_32k",
+    "real_sip_g722_wb_64k",
+    "real_dect_g726_32k",
+    "real_ilbc_at",
+)
+RECOGNIZED_CHANNEL_VIEWS = frozenset((*V1_CHANNEL_VIEWS, *V3_CHANNEL_VIEWS))
+
 
 def sha256(path):
     with path.open("rb") as handle:
@@ -44,11 +57,17 @@ def require_clean_development(rows):
 
 def channel_training_rows(clean, manifest_paths, seed, channels):
     """Return one view per clean training clip, with balanced views per label."""
+    configured = tuple(channels)
+    if len(set(configured)) != len(configured) or any(ch not in RECOGNIZED_CHANNEL_VIEWS for ch in configured):
+        raise ValueError("Unexpected or duplicate configured channel training view")
     by_id = {row.get("clip_id"): row for row in clean}
     if None in by_id or "" in by_id or len(by_id) != len(clean):
         raise ValueError("Clean training must have unique clip_id values")
     views = {}
+    seen_channels: list[str] = []
+    seen_channel_set: set[str] = set()
     for path in manifest_paths:
+        path_channels: set[str] = set()
         with path.open(encoding="utf-8") as handle:
             for line in handle:
                 if not line.strip():
@@ -58,21 +77,28 @@ def channel_training_rows(clean, manifest_paths, seed, channels):
                 clip_id = row.get("clip_id")
                 key = channel, clip_id
                 original = by_id.get(clip_id)
-                if channel not in channels or original is None or key in views:
+                if channel not in RECOGNIZED_CHANNEL_VIEWS or original is None or key in views:
                     raise ValueError("Unexpected or duplicate channel training view")
                 same = ("label", "source", "family", "generator", "speaker_roles", "groups", "scenario")
                 if row.get("split") != "train" or any(row.get(k) != original.get(k) for k in same):
                     raise ValueError("Channel views must match a clean train row and its identity metadata")
                 # Keep the verified clean record as the authority for all lineage fields.
                 views[key] = {**original, "path": str(audio_path(row["path"], path)), "channel": channel}
-    if len(views) != len(channels) * len(clean):
+                path_channels.add(channel)
+                if channel not in seen_channel_set:
+                    seen_channel_set.add(channel)
+                    seen_channels.append(channel)
+        if not path_channels:
+            raise ValueError("Empty channel training manifest")
+    active_channels = configured if seen_channel_set.issubset(configured) else tuple(seen_channels)
+    if not active_channels or len(views) != len(active_channels) * len(clean):
         raise ValueError("M2 requires exactly one view per configured channel and train clip")
     rng = random.Random(seed)
     selected = {}
     for label in (0, 1):
         ids = sorted(key for key, row in by_id.items() if row["label"] == label)
         rng.shuffle(ids)
-        choices = ("clean", *channels)
+        choices = ("clean", *active_channels)
         for index, key in enumerate(ids):
             channel = choices[index % len(choices)]
             selected[key] = by_id[key] if channel == "clean" else views[channel, key]
