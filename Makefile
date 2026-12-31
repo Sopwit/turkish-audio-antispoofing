@@ -1,5 +1,7 @@
 .PHONY: help check compile test
 
+PYTHON ?= python3
+
 help:
 	@printf '%s\n' \
 		'Kullanılabilir komutlar:' \
@@ -8,10 +10,10 @@ help:
 		'  make test     Yerel yol ve manifest akışlarını sınar'
 
 check:
-	python3 scripts/check_repository.py
+	$(PYTHON) scripts/check_repository.py
 
 compile:
-	python3 -m compileall -q -x '(^|[/\\])\._' aasist-source scripts
+	$(PYTHON) -m compileall -q -x '(^|[/\\])\._' aasist-source scripts
 
 test:
-	python3 -m unittest discover -s tests
+	$(PYTHON) -m unittest discover -s tests
