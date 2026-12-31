@@ -24,29 +24,90 @@ _T95 = {
     10: 2.228,
 }
 
+CONSISTENCY_KEYS = ("arm", "manifest_sha256", "config_sha256")
 
-def summarize_values(values: list[float]) -> dict[str, float | int]:
-    """Return n, mean, sample std, and 95% confidence interval half-width."""
+BOUNDED_01_METRICS = frozenset({
+    "accuracy",
+    "balanced_accuracy",
+    "brier_score",
+    "dev_accuracy",
+    "ece_10bin",
+    "eer",
+    "f1",
+    "false_alarm_on_real",
+    "min_dcf_callcenter",
+    "min_dcf_symmetric",
+    "missed_synthetic",
+    "precision",
+    "real_false_alarm_rate",
+    "recall",
+    "roc_auc",
+    "speaker_macro_false_alarm",
+    "spoof_miss_rate",
+    "spoof_recall",
+    "train_accuracy",
+})
+
+
+def summarize_values(values: list[float], *, bounded_01: bool = False) -> dict[str, object]:
+    """Return n, mean, sample std, min/max, and 95% confidence interval."""
     n = len(values)
     if n == 0:
         raise ValueError("Cannot summarize an empty list of metric values")
-    mean = sum(values) / n
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in values):
+        raise ValueError("Metric values must be finite numbers")
+    floats = [float(x) for x in values]
+    mean = sum(floats) / n
+    low_val = min(floats)
+    high_val = max(floats)
     if n == 1:
-        return {"n": 1, "mean": mean, "std": 0.0, "ci95_low": mean, "ci95_high": mean}
-    var = sum((x - mean) ** 2 for x in values) / (n - 1)
-    std = math.sqrt(var)
-    t_crit = _T95.get(n - 1, 1.96)
-    half = t_crit * std / math.sqrt(n)
-    return {
+        std = 0.0
+        ci_low = mean
+        ci_high = mean
+    else:
+        var = sum((x - mean) ** 2 for x in floats) / (n - 1)
+        std = math.sqrt(var)
+        t_crit = _T95.get(n - 1, 1.96)
+        half = t_crit * std / math.sqrt(n)
+        ci_low = mean - half
+        ci_high = mean + half
+    summary: dict[str, object] = {
         "n": n,
         "mean": mean,
         "std": std,
-        "ci95_low": mean - half,
-        "ci95_high": mean + half,
+        "min": low_val,
+        "max": high_val,
+        "ci95_low": ci_low,
+        "ci95_high": ci_high,
+        "ci_95": [ci_low, ci_high],
     }
+    if bounded_01:
+        summary["ci_95_clipped"] = [max(0.0, ci_low), min(1.0, ci_high)]
+    return summary
 
 
-def aggregate_runs(input_paths: list[Path], section: str = "test") -> dict[str, object]:
+def _validate_consistency(payloads: list[tuple[Path, dict[str, object]]]) -> dict[str, object]:
+    consistent: dict[str, object] = {}
+    for field in CONSISTENCY_KEYS:
+        present = [(path, payload[field]) for path, payload in payloads if payload.get(field) is not None]
+        if not present:
+            continue
+        unique_values = {value for _, value in present}
+        if len(unique_values) > 1 or len(present) != len(payloads):
+            details = ", ".join(f"{path.name}={payload.get(field)!r}" for path, payload in payloads)
+            raise ValueError(
+                f"Inconsistent {field} across inputs ({details}); pass --allow-mixed to override"
+            )
+        consistent[field] = next(iter(unique_values))
+    return consistent
+
+
+def aggregate_runs(
+    input_paths: list[Path],
+    section: str = "test",
+    *,
+    allow_mixed: bool = False,
+) -> dict[str, object]:
     """Aggregate numeric metrics per condition across multiple seed JSON files."""
     if not input_paths:
         raise ValueError("Provide at least one metrics JSON file")
@@ -54,14 +115,20 @@ def aggregate_runs(input_paths: list[Path], section: str = "test") -> dict[str, 
     sources: list[dict[str, str]] = []
     seen_paths: set[Path] = set()
     seen_seeds: set[int] = set()
+    loaded_payloads: list[tuple[Path, dict[str, object]]] = []
     for path in input_paths:
         resolved = path.expanduser().resolve()
         if resolved in seen_paths:
             raise ValueError(f"Duplicate input metrics path: {path}")
         seen_paths.add(resolved)
         payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError(f"Metrics file must contain a JSON object: {path}")
+        loaded_payloads.append((path, payload))
         seed_val = payload.get("seed")
         if seed_val is not None:
+            if type(seed_val) is bool or not isinstance(seed_val, int):
+                raise ValueError(f"Invalid seed {seed_val!r} in {path}")
             if seed_val in seen_seeds:
                 raise ValueError(f"Duplicate seed {seed_val!r} in {path}")
             seen_seeds.add(seed_val)
@@ -78,6 +145,11 @@ def aggregate_runs(input_paths: list[Path], section: str = "test") -> dict[str, 
                     if not math.isfinite(value):
                         raise ValueError(f"Non-finite metric {condition}.{key}={value!r} in {path}")
                     bucket.setdefault(key, []).append(float(value))
+
+    metadata: dict[str, object] = {}
+    if not allow_mixed:
+        metadata = _validate_consistency(loaded_payloads)
+
     expected_count = len(input_paths)
     for condition, metrics in sorted(collected.items()):
         for key, vals in sorted(metrics.items()):
@@ -87,16 +159,23 @@ def aggregate_runs(input_paths: list[Path], section: str = "test") -> dict[str, 
                     "all seeds must report finite values for every aggregated metric"
                 )
     summary = {
-        condition: {key: summarize_values(vals) for key, vals in sorted(metrics.items())}
+        condition: {
+            key: summarize_values(vals, bounded_01=(key in BOUNDED_01_METRICS))
+            for key, vals in sorted(metrics.items())
+        }
         for condition, metrics in sorted(collected.items())
     }
-    return {
+    result: dict[str, object] = {
         "schema_version": 1,
         "section": section,
         "seed_count": len(input_paths),
+        "allow_mixed": allow_mixed,
         "inputs": sources,
         "conditions": summary,
     }
+    if metadata:
+        result["metadata"] = metadata
+    return result
 
 
 def main() -> int:
@@ -104,10 +183,15 @@ def main() -> int:
     parser.add_argument("--inputs", nargs="+", type=Path, required=True)
     parser.add_argument("--section", default="test")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--allow-mixed",
+        action="store_true",
+        help="Allow aggregating runs with differing arm, manifest_sha256, or config_sha256",
+    )
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Use a new output file")
-    result = aggregate_runs(args.inputs, section=args.section)
+    result = aggregate_runs(args.inputs, section=args.section, allow_mixed=args.allow_mixed)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 0

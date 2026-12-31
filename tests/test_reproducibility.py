@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from reproducibility import (  # noqa: E402
     build_run_summary,
     portable_path,
+    sanitize_command,
     write_gzip_deterministic,
     write_run_summary,
 )
@@ -78,6 +79,38 @@ class ReproducibilityTests(unittest.TestCase):
             self.assertEqual(loaded["inputs"]["manifest"]["path"], "data.jsonl")
             self.assertEqual(loaded["artifacts"]["checkpoint"]["path"], "best.pth")
             self.assertFalse(any(part.startswith("/") for part in loaded["command"]))
+
+    def test_sanitize_command_strips_posix_windows_and_unc_paths(self) -> None:
+        command = [
+            "python",
+            "scripts/train_turkish.py",
+            "--config=/nonexistent/secret/dir/model.conf",
+            "/nonexistent/secret/data/manifest.jsonl",
+            r"C:\Users\alice\project\train.jsonl",
+            r"--manifest=C:\Users\alice\project\dev.jsonl",
+            "--checkpoint=D:/work/models/best.pth",
+            r"\\host\share\datasets\eval.jsonl",
+            r"--output=\\host\share\runs\summary.json",
+            "--seed=2209",
+            "--rel=dataset/v3.jsonl",
+        ]
+        sanitized = sanitize_command(command)
+        self.assertEqual(
+            sanitized,
+            [
+                "python",
+                "scripts/train_turkish.py",
+                "--config=model.conf",
+                "manifest.jsonl",
+                "train.jsonl",
+                "--manifest=dev.jsonl",
+                "--checkpoint=best.pth",
+                "eval.jsonl",
+                "--output=summary.json",
+                "--seed=2209",
+                "--rel=dataset/v3.jsonl",
+            ],
+        )
 
 
 if __name__ == "__main__":
