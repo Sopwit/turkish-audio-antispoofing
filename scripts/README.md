@@ -30,6 +30,10 @@ python3 scripts/check_repository.py
 | [`create_real_codec_manifest.py`](create_real_codec_manifest.py) | FFmpeg ile GSM/AMR-NB/Opus varyantı üretir |
 | [`prepare_real_turnturk.py`](prepare_real_turnturk.py) | Real-TurnTurk kayıtlarından yalnızca gerçek konuşma içeren harici değerlendirme manifesti üretir |
 | [`audit_metadata_shortcut.py`](audit_metadata_shortcut.py) | Manifestlerde `source`, süre ve dosya formatı metadata kısayollarını denetler (P0 bilimsel kontrol) |
+| [`audit_protocol_metadata.py`](audit_protocol_metadata.py) | Tek manifestli protokollerde (v2/v3/v4/v5) `train->dev`/`train->test` metadata kısayollarını tekrarlanabilir biçimde raporlar |
+| [`prepare_turkish_protocol_v3.py`](prepare_turkish_protocol_v3.py) | CV27 + Real-TurnTurk + sentetik kaynaklardan 16 kHz RMS-normalize, süre-dengeli protokol v3 manifesti üretir |
+| [`prepare_turkish_protocol_v4.py`](prepare_turkish_protocol_v4.py) | CV28 + Real-TurnTurk + sentetik kaynaklardan 16 kHz RMS-normalize, süre-dengeli protokol v4 manifesti üretir (tarihsel; 64.555 CV28 export'u) |
+| [`prepare_turkish_protocol_v5.py`](prepare_turkish_protocol_v5.py) | Tam CV28 export'u (`commonvoice_28_tr_full`, 65.270) + Real-TurnTurk + sentetik kaynaklardan 16 kHz RMS-normalize, süre-dengeli protokol v5 manifesti üretir |
 
 Önerilen sıra:
 

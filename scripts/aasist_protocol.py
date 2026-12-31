@@ -31,9 +31,9 @@ def verify_initial_weights(path, settings):
 
 
 def require_clean_development(rows):
-    if any(row.get("schema_version") != 2 or row.get("source") == "FLEURS_TR"
+    if any(row.get("schema_version") not in (2, 3, 4, 5) or row.get("source") == "FLEURS_TR"
            or row.get("channel") not in (None, "clean") for row in rows):
-        raise ValueError("Named experiments require clean V2 development without FLEURS")
+        raise ValueError("Named experiments require clean V2+ development without FLEURS")
 
 
 def channel_training_rows(clean, manifest_paths, seed, channels):

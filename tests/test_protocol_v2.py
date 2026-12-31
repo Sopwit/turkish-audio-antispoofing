@@ -116,9 +116,17 @@ class ProtocolTest(unittest.TestCase):
                 channel_training_rows(clean, paths, 2209, channels)
 
     def test_named_arms_require_clean_v2_without_fleurs(self):
-        clean = {"schema_version": 2, "source": COMMON_VOICE}
-        require_clean_development([clean])
-        for bad in ({**clean, "source": FLEURS}, {**clean, "schema_version": 1},
-                    {**clean, "channel": "real_opus"}):
+        for version in (2, 3, 4, 5):
+            clean = {"schema_version": version, "source": COMMON_VOICE}
+            require_clean_development([clean])
+            for bad in ({**clean, "source": FLEURS}, {**clean, "channel": "real_opus"}):
+                with self.assertRaisesRegex(ValueError, "clean V2"):
+                    require_clean_development([bad])
+        for bad in (
+            {"schema_version": 1, "source": COMMON_VOICE},
+            {"schema_version": 6, "source": COMMON_VOICE},
+            {"schema_version": None, "source": COMMON_VOICE},
+            {"source": COMMON_VOICE},
+        ):
             with self.assertRaisesRegex(ValueError, "clean V2"):
                 require_clean_development([bad])

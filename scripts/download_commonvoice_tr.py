@@ -49,7 +49,7 @@ def export_official_archive(args: argparse.Namespace) -> int:
             raise SystemExit(f"Common Voice metadata dosyası bulunamadı: {metadata_path}")
         before = len(rows)
         with metadata_path.open(encoding="utf-8", newline="") as handle:
-            metadata = csv.DictReader(handle, delimiter="\t")
+            metadata = csv.DictReader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)
             for index, item in enumerate(metadata):
                 if not args.all and index >= args.limit:
                     break
