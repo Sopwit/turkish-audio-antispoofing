@@ -230,11 +230,16 @@ function Ensure-AASIST {
         throw "Bu klasor mevcut ama Git deposu degil: $SourceDir"
     } else {
         $git = Find-CommandPath 'git.exe'
-        Info 'Resmi AASIST kaynak kodu indiriliyor.'
-        Invoke-Checked $git @('clone','--depth','1','https://github.com/clovaai/aasist.git',$SourceDir)
+        $aasistCommit = 'a04c9863f63d44471dde8a6abcb3b082b07cd1d1'
+        Info "Resmi AASIST kaynak kodu indiriliyor (commit=$aasistCommit)."
+        Invoke-Checked $git @('init',$SourceDir)
+        Invoke-Checked $git @('-C',$SourceDir,'remote','add','origin','https://github.com/clovaai/aasist.git')
+        Invoke-Checked $git @('-C',$SourceDir,'fetch','--depth','1','origin',$aasistCommit)
+        Invoke-Checked $git @('-C',$SourceDir,'checkout','--detach','FETCH_HEAD')
     }
     New-Item -ItemType Directory -Force -Path $WeightDir | Out-Null
-    if (-not (Test-Path (Join-Path $WeightDir 'AASIST.pth'))) {
+    $aasistPath = Join-Path $WeightDir 'AASIST.pth'
+    if (-not (Test-Path $aasistPath)) {
         Info 'AASIST.pth onceden egitilmis agirlik indiriliyor.'
         Invoke-Checked $HF @('download','SpeechAntiSpoofingBenchmarks/AASIST','AASIST.pth','--local-dir',$WeightDir)
     }
@@ -242,6 +247,17 @@ function Ensure-AASIST {
     if (-not (Test-Path $aasistL)) {
         Info 'AASIST-L.pth onceden egitilmis agirlik indiriliyor.'
         Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/clovaai/aasist/main/models/weights/AASIST-L.pth' -OutFile $aasistL
+    }
+    $expectedHashes = @{
+        $aasistPath = '51d2d9cf0738172f61e2a384ec50a54a55363240f67c971ed55a92435bc1a1c0'
+        $aasistL    = '814331d088032bb4c3fa61cc014789eadeed464209dd094ab3a2dd6ffbdce27a'
+    }
+    foreach ($entry in $expectedHashes.GetEnumerator()) {
+        $actual = (Get-FileHash -Path $entry.Key -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $entry.Value) {
+            throw "SHA-256 dogrulamasi basarisiz: $($entry.Key) (beklenen=$($entry.Value), bulunan=$actual)"
+        }
+        Good "SHA-256 OK: $(Split-Path -Leaf $entry.Key)"
     }
 }
 function Ensure-HfLogin {

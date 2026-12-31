@@ -54,13 +54,34 @@ if [[ ! -e "$ENV_DIR/pyvenv.cfg" ]]; then
   printf '\n==> Yeni Python 3.14 sanal ortamı oluşturuluyor\n'
   "$PY314" -m venv "$ENV_DIR"
 else
+  if [[ ! -x "$ENV_DIR/bin/python" ]]; then
+    echo "HATA: Var olan sanal ortamın Python yürütücüsü çalışmıyor: $ENV_DIR/bin/python" >&2
+    echo "Ortam silinmedi. Taşınmış veya bozulmuş olabilir; yeniden adlandırıp kurulumu tekrar çalıştırın." >&2
+    exit 1
+  fi
+  if ! "$ENV_DIR/bin/python" -c 'import sys; raise SystemExit(sys.version_info[:2] != (3, 14))'; then
+    echo "HATA: Var olan sanal ortam Python 3.14 ile çalışmıyor: $ENV_DIR" >&2
+    echo "Ortam silinmedi. Yeniden adlandırıp kurulumu tekrar çalıştırın." >&2
+    exit 1
+  fi
   printf '\n==> Var olan Python 3.14 sanal ortamı kullanılacak\n'
 fi
+ENV_DIR="$(cd -- "$ENV_DIR" && pwd -P)"
 # shellcheck disable=SC1091
 source "$ENV_DIR/bin/activate"
+ACTIVE_ENV_DIR="${VIRTUAL_ENV:-}"
+if [[ -d "$ACTIVE_ENV_DIR" ]]; then
+  ACTIVE_ENV_DIR="$(cd -- "$ACTIVE_ENV_DIR" && pwd -P)"
+fi
+if [[ "$ACTIVE_ENV_DIR" != "$ENV_DIR" ]]; then
+  echo "HATA: Sanal ortam aktivasyonu beklenen konumu göstermiyor: ${VIRTUAL_ENV:-tanımsız}" >&2
+  echo "Ortam silinmedi. Taşınmış veya bozulmuş olabilir; yeniden adlandırıp kurulumu tekrar çalıştırın." >&2
+  exit 1
+fi
 python - <<'PY'
 import sys
-assert sys.version_info[:2] == (3, 14), f"Sanal ortam Python 3.14 değil: {sys.version}"
+if sys.version_info[:2] != (3, 14):
+    raise SystemExit(f"Sanal ortam Python 3.14 değil: {sys.version}")
 print('Etkin Python:', sys.version.split()[0])
 PY
 python -m pip install --upgrade pip setuptools wheel
@@ -94,11 +115,17 @@ elif [[ -e "$SOURCE_DIR" ]]; then
   echo "HATA: $SOURCE_DIR mevcut ancak Git deposu değil. Klasörü silmeden kontrol edin." >&2
   exit 1
 else
-  git clone --depth 1 https://github.com/clovaai/aasist.git "$SOURCE_DIR"
+  AASIST_COMMIT="a04c9863f63d44471dde8a6abcb3b082b07cd1d1"
+  git init "$SOURCE_DIR"
+  git -C "$SOURCE_DIR" remote add origin https://github.com/clovaai/aasist.git
+  git -C "$SOURCE_DIR" fetch --depth 1 origin "$AASIST_COMMIT"
+  git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
 fi
 
 mkdir -p "$MODEL_DIR"
 printf '\n==> Önceden eğitilmiş AASIST model ağırlığı indiriliyor\n'
+AASIST_SHA256="51d2d9cf0738172f61e2a384ec50a54a55363240f67c971ed55a92435bc1a1c0"
+AASIST_L_SHA256="814331d088032bb4c3fa61cc014789eadeed464209dd094ab3a2dd6ffbdce27a"
 if [[ ! -s "$MODEL_DIR/AASIST.pth" ]]; then
   "$HF" download SpeechAntiSpoofingBenchmarks/AASIST AASIST.pth --local-dir "$MODEL_DIR"
 fi
@@ -107,6 +134,19 @@ if [[ ! -s "$MODEL_DIR/AASIST-L.pth" ]]; then
     -o "$MODEL_DIR/AASIST-L.pth" \
     https://raw.githubusercontent.com/clovaai/aasist/main/models/weights/AASIST-L.pth
 fi
+verify_sha256() {
+  local file="$1" expected="$2" actual
+  actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "HATA: SHA-256 doğrulaması başarısız: $file" >&2
+    echo "Beklenen: $expected" >&2
+    echo "Bulunan : $actual" >&2
+    exit 1
+  fi
+  echo "SHA-256 OK: $(basename "$file")"
+}
+verify_sha256 "$MODEL_DIR/AASIST.pth" "$AASIST_SHA256"
+verify_sha256 "$MODEL_DIR/AASIST-L.pth" "$AASIST_L_SHA256"
 
 printf '\n==> Kütüphaneler, checkpoint ve CPU çıkarım testi\n'
 AASIST_ROOT="$ROOT" AASIST_WEIGHTS="$MODEL_DIR" python - <<'PY'
