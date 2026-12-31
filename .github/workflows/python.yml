@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   portable-checks:
     runs-on: ubuntu-latest
@@ -24,6 +28,44 @@ jobs:
         run: python scripts/check_repository.py
       - name: Check portable workflow
         run: python -m unittest discover -s tests
+
+  installer-checks:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check Bash installer syntax
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash -n setup-macos.sh scripts/install-macos.sh setup-linux.sh
+      - name: Check PowerShell installer syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scripts = @('setup-windows.ps1', 'scripts/install-windows.ps1')
+          $failed = $false
+          foreach ($script in $scripts) {
+            $resolved = (Resolve-Path $script).Path
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($resolved, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              foreach ($err in $errors) {
+                Write-Error "${script}: $($err.Extent.StartLineNumber):$($err.Extent.StartColumnNumber) $($err.Message)" -ErrorAction Continue
+              }
+            } else {
+              Write-Host "OK: $script"
+            }
+          }
+          if ($failed) { exit 1 }
 
   cpu-smoke-test:
     runs-on: ubuntu-latest
@@ -46,5 +88,5 @@ jobs:
       - name: Test local audio and model workflow
         run: |
           python -c "import numpy, soundfile, sklearn, torch"
-          python -m unittest discover -s tests
+          python -m unittest discover -s tests -v
           python scripts/verify_models.py --device cpu

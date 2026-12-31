@@ -25,6 +25,8 @@ ENV/
 .ruff_cache/
 .mypy_cache/
 .cache/
+.coverage
+htmlcov/
 *.log
 logs/
 _hf_cache/
@@ -100,6 +102,8 @@ aasist-source/LA.zip
 *.zip
 *.tar
 *.tar.gz
+*.tar.xz
+*.tar.bz2
 *.tgz
 *.7z
 *.safetensors

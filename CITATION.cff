@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "Türkçe Konuşmalarda Yapay Olarak Üretilmiş Seslerin Derin Öğrenme ile Tespiti"
+message: "Bu araştırma deposunu çalışmanızda kullanıyorsanız lütfen aşağıdaki şekilde atıf yapın."
+type: software
+authors:
+  - name: "Sopwit"
+    website: "https://github.com/Sopwit"
+  - name: "Turkish Audio Anti-Spoofing Contributors"
+repository-code: "https://github.com/Sopwit/turkish-audio-antispoofing"
+url: "https://github.com/Sopwit/turkish-audio-antispoofing"
+abstract: "Türkçe konuşmalarda gerçek insan sesini yapay/sentetik sesten ayırmak için AASIST, RawNet2, RawGAT-ST ve XLS-R tabanlı deneyler içeren araştırma deposu."
+keywords:
+  - audio-antispoofing
+  - deepfake-detection
+  - speech-spoofing
+  - turkish
+  - aasist
+  - deep-learning
+license: MIT
