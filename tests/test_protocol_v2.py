@@ -124,7 +124,9 @@ class ProtocolTest(unittest.TestCase):
                     require_clean_development([bad])
         for bad in (
             {"schema_version": 1, "source": COMMON_VOICE},
-            {"schema_version": 6, "source": COMMON_VOICE},
+            {"schema_version": 0, "source": COMMON_VOICE},
+            {"schema_version": True, "source": COMMON_VOICE},
+            {"schema_version": "6", "source": COMMON_VOICE},
             {"schema_version": None, "source": COMMON_VOICE},
             {"source": COMMON_VOICE},
         ):

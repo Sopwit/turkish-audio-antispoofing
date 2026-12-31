@@ -1,0 +1,87 @@
+{
+  "version": "telephone-codecs-v3",
+  "description": "Realistic Turkish PSTN, SIP, DECT, and VoIP telephony codec round-trip profiles decoded to unified 16 kHz mono PCM_16.",
+  "pcm": {
+    "sample_rate_hz": 16000,
+    "channels": 1,
+    "codec": "pcm_s16le"
+  },
+  "encoders": {
+    "pstn_g711_alaw": {
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "codec": "pcm_alaw",
+      "extension": ".wav",
+      "pre_filters": "highpass=f=300:p=2,lowpass=f=3400:p=2"
+    },
+    "pstn_g711_mulaw": {
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "codec": "pcm_mulaw",
+      "extension": ".wav",
+      "pre_filters": "highpass=f=300:p=2,lowpass=f=3400:p=2"
+    },
+    "voip_opus_nb_6k": {
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "codec": "libopus",
+      "extension": ".ogg",
+      "bitrate_bps": 6000,
+      "vbr": "on",
+      "application": "voip",
+      "frame_duration_ms": 20,
+      "cutoff_hz": 4000,
+      "packet_loss_percent": 0,
+      "fec": 1
+    },
+    "voip_opus_wb_16k": {
+      "sample_rate_hz": 16000,
+      "channels": 1,
+      "codec": "libopus",
+      "extension": ".ogg",
+      "bitrate_bps": 16000,
+      "vbr": "on",
+      "application": "voip",
+      "frame_duration_ms": 20,
+      "cutoff_hz": 8000,
+      "packet_loss_percent": 0,
+      "fec": 1
+    },
+    "voip_opus_swb_32k": {
+      "sample_rate_hz": 24000,
+      "channels": 1,
+      "codec": "libopus",
+      "extension": ".ogg",
+      "bitrate_bps": 32000,
+      "vbr": "on",
+      "application": "voip",
+      "frame_duration_ms": 20,
+      "cutoff_hz": 12000,
+      "packet_loss_percent": 0,
+      "fec": 1
+    },
+    "sip_g722_wb_64k": {
+      "sample_rate_hz": 16000,
+      "channels": 1,
+      "codec": "g722",
+      "extension": ".g722",
+      "bitrate_bps": 64000
+    },
+    "dect_g726_32k": {
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "codec": "g726",
+      "extension": ".wav",
+      "bitrate_bps": 32000,
+      "pre_filters": "highpass=f=300:p=2,lowpass=f=3400:p=2"
+    },
+    "ilbc_at": {
+      "sample_rate_hz": 8000,
+      "channels": 1,
+      "codec": "ilbc_at",
+      "extension": ".caf",
+      "bitrate_bps": 15200,
+      "pre_filters": "highpass=f=300:p=2,lowpass=f=3400:p=2"
+    }
+  }
+}

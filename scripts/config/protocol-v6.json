@@ -1,0 +1,101 @@
+{
+  "schema_version": 6,
+  "protocol_id": "turkish_protocol_v6",
+  "description": "Speaker-diversified, shortcut-hardened Turkish audio deepfake protocol v6 with CV28 1,704-speaker re-partition and 100% external Real-TurnTurk holdout.",
+  "seed": 2209,
+  "real_sources": {
+    "development": {
+      "source": "commonvoice_28_tr_full",
+      "repartition": {
+        "enabled": true,
+        "expected_total_speakers": 1704,
+        "stratified_by": "clip_count_log2",
+        "train_ratio": 0.60,
+        "dev_ratio": 0.15,
+        "test_ratio": 0.25,
+        "zero_speaker_overlap": true
+      }
+    },
+    "external_holdout": [
+      "Real-TurnTurk",
+      "FLEURS_TR"
+    ],
+    "excluded_from_development": [
+      "Real-TurnTurk",
+      "FLEURS_TR"
+    ],
+    "real_turnturk_policy": "100% external holdout (excluded from train, dev, and test)"
+  },
+  "synthetic_sources": {
+    "parquet_tts": {
+      "source": "Synthetic_Turkish_TTS_Data",
+      "generator": "Synthetic_Turkish_TTS_Data/FreyaAI",
+      "family": "freya",
+      "split": "train",
+      "sampling": "two_pass_stratified_row_group",
+      "per_speaker_limit": 200
+    },
+    "mlaad_family_map": {
+      "MLAAD/tts_models_multilingual_multi-dataset_xtts_v1.1": "xtts",
+      "MLAAD/tts_models_multilingual_multi-dataset_xtts_v2": "xtts",
+      "MLAAD/tts_models_tr_common-voice_glow-tts": "glow_tts",
+      "MLAAD/FreyaTTS": "freya",
+      "MLAAD/tts_models_multilingual_multi-dataset_bark": "bark",
+      "MLAAD/OmniVoice": "omnivoice",
+      "MLAAD/VoxCPM2": "voxcpm"
+    },
+    "girenit_source": "girenit-tts-tr-synthetic",
+    "girenit_family": "freya",
+    "girenit_split": "train",
+    "family_split": {
+      "xtts": "train",
+      "glow_tts": "train",
+      "freya": "train",
+      "bark": "dev",
+      "omnivoice": "test",
+      "voxcpm": "test"
+    }
+  },
+  "sampling": {
+    "strategy": "least_used_speaker_first_round_robin",
+    "class_balance": "1:1_per_duration_bin",
+    "per_speaker_cap": {
+      "train": 10,
+      "dev": 10,
+      "test": 10
+    },
+    "target_per_bin": {
+      "train": 150,
+      "dev": 50,
+      "test": 80
+    }
+  },
+  "duration_grid": {
+    "min_dur": 2.5,
+    "max_dur": 8.0,
+    "bin_width": 0.5,
+    "num_bins": 11
+  },
+  "preprocessing": {
+    "sample_rate": 16000,
+    "channels": 1,
+    "subtype": "PCM_16",
+    "rms_target_dbfs": -20.0,
+    "peak_cap_dbfs": -1.0,
+    "vad_trim": {
+      "enabled": true,
+      "top_db": 30.0,
+      "margin_s_range": [0.02, 0.15]
+    },
+    "comfort_noise": {
+      "enabled": true,
+      "noise_dbfs_range": [-55.0, -45.0]
+    },
+    "lowpass_7k": {
+      "enabled": true,
+      "cutoff_hz": 7200.0,
+      "order": 6,
+      "zero_phase": true
+    }
+  }
+}
