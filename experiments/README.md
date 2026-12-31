@@ -9,8 +9,9 @@ Etkin dizini `python scripts/project_paths.py runs` gösterir. Pipeline her
 `best.pth` ve doğrulama geçmişini içeren `metrics.json` yazar. Saklı test
 için doğrulamada eşik dondurulduktan sonra [ayrı değerlendirme komutu](../scripts/README.md#aasist-l-telefon-kanalı-protokolü)
 çalıştırılır. Tarihsel XLS-R giriş noktası bu AASIST-L protokolünün dışındadır.
-[Bir dönemlik kanal ön çalışması](../docs/telefon-kanali-deneyi.md) P0 olarak
-adlandırılır. M0, yayımlanmış AASIST-L kontrol noktasını doğrudan kullanır.
+Bir dönemlik kanal ön çalışması P0 olarak adlandırılır; güncel durum, kısıtlar
+ve açık işler [yol haritasında](../docs/ROADMAP.md) özetlenir. M0, yayımlanmış
+AASIST-L kontrol noktasını doğrudan kullanır.
 
 `run_turkish_pipeline.py` çalıştırılan manifest, model ve seçenekleri
 `run_summary.json` içinde kaydeder.

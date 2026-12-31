@@ -143,7 +143,8 @@ Pipeline seçenekleri:
 
 ## Veri ve deney akışları
 
-[Kanal deneyi protokolü ve AASIST-L ön sonuçları](docs/telefon-kanali-deneyi.md).
+Kanal deneyi protokolü, AASIST-L ön sonuçları ve güncel açık işler
+[`docs/ROADMAP.md`](docs/ROADMAP.md) dosyasındadır.
 
 Telefon kanalı simülasyonu:
 
@@ -193,7 +194,7 @@ Tüm scriptlerin seçenekleri ve görevleri için
 .
 ├── aasist-source/       # Model kodu ve config dosyaları
 ├── dataset/             # Veri kaynakları ve tek başına klonlama için varsayılan yol
-├── docs/                # Plan, günlük ve referans belgeleri
+├── docs/                # Yol haritası (ROADMAP.md)
 ├── experiments/         # Deney çıktı rehberi ve tek başına klonlama için varsayılan yol
 ├── scripts/             # Veri, eğitim, indirme ve doğrulama araçları
 │   └── README.md        # Ayrıntılı komut kataloğu
@@ -241,8 +242,7 @@ kontrol eder. CI da aynı kontrolleri çalıştırır.
 ## Belgeler
 
 - [Script kataloğu](scripts/README.md)
-- [Araştırma raporları ve denetim özetleri](docs/reports/README.md)
+- [Yol haritası](docs/ROADMAP.md)
 - [Veri setleri](dataset/README.md)
 - [Deney çıktıları](experiments/README.md)
-- [Proje belgeleri](docs/README.md)
 - [Katkı rehberi](CONTRIBUTING.md)
