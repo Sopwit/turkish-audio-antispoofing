@@ -28,6 +28,8 @@ python3 scripts/check_repository.py
 | [`download_mlaad_tr.py`](download_mlaad_tr.py) | MLAAD Türkçe klasörlerini sınırlı veya tam indirir |
 | [`create_phone_channel_manifest.py`](create_phone_channel_manifest.py) | 8 kHz/G.711 telefon kanalı simülasyonu üretir |
 | [`create_real_codec_manifest.py`](create_real_codec_manifest.py) | FFmpeg ile GSM/AMR-NB/Opus varyantı üretir |
+| [`prepare_real_turnturk.py`](prepare_real_turnturk.py) | Real-TurnTurk kayıtlarından yalnızca gerçek konuşma içeren harici değerlendirme manifesti üretir |
+| [`audit_metadata_shortcut.py`](audit_metadata_shortcut.py) | Manifestlerde `source`, süre ve dosya formatı metadata kısayollarını denetler (P0 bilimsel kontrol) |
 
 Önerilen sıra:
 
@@ -122,6 +124,7 @@ kurulur; ana Türkçe sahtecilik akışı için gerekli değildir.
 | [`metrics.py`](metrics.py) | EER, ROC-AUC, F1 ve sınıflandırma metriklerini hesaplar |
 | [`train_xlsr_turkish.py`](train_xlsr_turkish.py) | XLS-R ince ayarı yapar |
 | [`verify_models.py`](verify_models.py) | Yerel model ileri geçişini doğrular |
+| [`streaming_audio.py`](streaming_audio.py) | **Prototip:** Tek kanallı 16 kHz PCM akış pencereleme modülü; yalnız birim testlerinde kullanılır, eğitim/çıkarım akışına bağlı değildir |
 
 Pipeline:
 

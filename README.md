@@ -61,6 +61,8 @@ Windows’ta veri setleri de indirilecekse:
 Kurulum betikleri mevcut dosyaları silmez. macOS betiği Apple Silicon için
 hazırlanmıştır; Windows betiği x64 içindir. Linux üzerinde Python 3.11 veya
 daha yenisiyle ortamı kurun.
+Taşınmış veya çalışmayan bir macOS sanal ortamı otomatik silinmez; betik hata
+verip ortamı yeniden adlandırmanızı ister.
 
 ```bash
 python3 -m venv .venv
@@ -206,8 +208,11 @@ kontrol edin.
 
 ## Lisans ve veri
 
-Model kodunun ve üçüncü taraf bileşenlerin koşulları [LICENSE](LICENSE),
-[NOTICE](NOTICE) ve [AASIST bildiriminde](aasist-source/NOTICE) yer alır.
+Kök [`LICENSE`](LICENSE) dosyası, bu depodaki temel AASIST kaynak kodunun MIT
+lisansını ve NAVER Corp. telif bildirimini taşır. Proje ekibinin eklediği
+Türkçe deney betikleri, testler ve dokümantasyon da MIT kapsamında sunulur;
+üçüncü taraf bileşenlerin koşulları [`NOTICE`](NOTICE) ve
+[`aasist-source/NOTICE`](aasist-source/NOTICE) dosyalarında korunur.
 Eski ASVspoof akışındaki t-DCF uygulamasının lisansı CC BY-NC-SA 4.0'dır.
 Ses dosyaları, manifestler ve model ağırlıkları yerel çalışma alanında
 tutulur. Her veri ve ağırlık kaynağı için sağlayıcının koşulları geçerlidir.

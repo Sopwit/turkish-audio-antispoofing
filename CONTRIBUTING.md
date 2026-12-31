@@ -32,7 +32,13 @@ make test
 `make check` bağımlılık gerektirmeyen repo yapısı, manifest JSONL biçimi ve
 Python sözdizimi kontrolünü birlikte çalıştırır. `make compile` yalnızca
 Python derleme kontrolünü tekrarlar; Make kurulu değilse aynı komutları
-doğrudan `python3` ile çalıştırabilirsiniz.
+doğrudan `python3` ile çalıştırabilirsiniz. Make hedefleri yorumlayıcıyı
+`PYTHON` değişkeninden alır (`python3` varsayılanı); farklı Python kurulumları
+olan makinelerde yorumlayıcıyı açıkça verin:
+
+```bash
+make PYTHON=/absolute/path/to/venv/bin/python check compile test
+```
 
 Model eğitimi ve değerlendirmesi veri seti ile GPU gerektirebilir. Çalıştırılan
 komutları ve kullanılan yapılandırmayı pull request açıklamasında belirtin.

@@ -14,7 +14,7 @@ eder.
 | Common Voice TR | ✅ 64.808 WAV; `client_id` metadata’sı korundu |
 | MLAAD Türkçe | ✅ 7.000 WAV indirildi |
 | FLEURS TR ve girenit | ✅ Yerel veri mevcut |
-| Türkçe manifest | ✅ 56.689 kayıtla üretildi |
+| Türkçe manifest | ✅ 76.707 kayıt (güncel envanter; önceki ara sürüm 56.689 idi) |
 | AASIST / AASIST-L | ✅ Eğitim akışı hazır |
 | RawNet2 / RawGAT-ST | ✅ Eğitim akışı hazır |
 | XLS-R | 🟡 Kod ve CLI hazır, kapsamlı eğitim bekliyor |
@@ -280,4 +280,4 @@ Her önemli tamamlanan işten sonra:
 3. Test veya doğrulama sonucu ilgili günlük dosyasına eklenir.
 4. Değişiklik kendi konusu ile ilişkili ayrı commit olarak kaydedilir.
 
-Son güncelleme: **2026-11-04**
+Son güncelleme: **2026-12-31** (tarihsel bölümler 2026-11-04 sonrası doğrulamalarla güncellenmiştir)
