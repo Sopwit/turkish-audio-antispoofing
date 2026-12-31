@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "report_id": "v3-manifest-validation-2026-12-31",
+  "data_01_status": "blocked_requires_mozilla_data_collective_archive",
+  "data_01_source_dir_empty": true,
+  "data_02_fleurs_note": "FLEURS TSV row/sample IDs are not verified person IDs; exclude FLEURS_TR from speaker-disjoint claims.",
+  "manifests": {
+    "commonvoice_tr": {
+      "path": "veri/manifestler/commonvoice_tr_manifest.jsonl",
+      "sha256": "9757ca696aa102fdc0ada87c50c34a5f54a70d074bb95fcaefc8bc2be9b662be",
+      "rows": 64808,
+      "splits": {
+        "train": 41343,
+        "validation": 11591,
+        "test": 11874
+      },
+      "sources": {
+        "commonvoice_27_tr_fixed": 64808
+      },
+      "labels": {
+        "1": 64808
+      },
+      "duplicate_paths": 0,
+      "duplicate_clip_ids": null,
+      "fleurs_external_overlap": {}
+    },
+    "turkish_manifest": {
+      "path": "veri/manifestler/turkish_manifest.jsonl",
+      "sha256": "755026062e0eb4c7254f99fdd0a42adc8a0cb714bd24aa8598781be68352e974",
+      "rows": 76707,
+      "splits": {
+        "dev": 12629,
+        "test": 13337,
+        "train": 50741
+      },
+      "sources": {
+        "FLEURS_TR": 3607,
+        "MLAAD": 7000,
+        "commonvoice_27_tr_fixed": 64808,
+        "girenit-tts-tr-synthetic": 1292
+      },
+      "labels": {
+        "1": 68415,
+        "0": 8292
+      },
+      "duplicate_paths": 0,
+      "duplicate_clip_ids": null,
+      "fleurs_external_overlap": {
+        "test": {
+          "path": 743,
+          "name": 743,
+          "clip_id": 0
+        }
+      }
+    },
+    "speaker_disjoint_cv27": {
+      "path": "veri/manifestler/turkish_speaker_disjoint_manifest_commonvoice27.jsonl",
+      "sha256": "a1f67b8c9aad97f525e138902ec8a232789a8eaf41a5fb4f87dcedf79f845c1d",
+      "rows": 76707,
+      "splits": {
+        "test": 31701,
+        "dev": 25160,
+        "train": 19846
+      },
+      "sources": {
+        "FLEURS_TR": 3607,
+        "MLAAD": 7000,
+        "commonvoice_27_tr_fixed": 64808,
+        "girenit-tts-tr-synthetic": 1292
+      },
+      "labels": {
+        "1": 68415,
+        "0": 8292
+      },
+      "duplicate_paths": 0,
+      "duplicate_clip_ids": null,
+      "fleurs_external_overlap": {
+        "test": {
+          "path": 367,
+          "name": 367,
+          "clip_id": 0
+        },
+        "dev": {
+          "path": 376,
+          "name": 376,
+          "clip_id": 0
+        }
+      }
+    },
+    "fleurs_external": {
+      "path": "veri/manifestler/fleurs_tr_harici_test_v1.jsonl",
+      "sha256": "7fdd023195784dd21dd8a2afa1af0022e67d84693dd374edf1b0617461819a8c",
+      "rows": 743,
+      "splits": {
+        "test": 743
+      },
+      "sources": {
+        "FLEURS_TR": 743
+      },
+      "labels": {
+        "1": 743
+      },
+      "duplicate_paths": 0,
+      "duplicate_clip_ids": 0,
+      "fleurs_external_overlap": {
+        "test": {
+          "path": 743,
+          "name": 743,
+          "clip_id": 743
+        }
+      }
+    },
+    "benchmark_v1": {
+      "path": "veri/manifestler/turkish_channel_benchmark_v1.jsonl",
+      "sha256": "a66b4231b1cba2f86fa3e9659dc82fafba4ad15b6b0fe6eac80a2d84e720fcb9",
+      "rows": 4596,
+      "splits": {
+        "test": 1600,
+        "dev": 800,
+        "train": 2196
+      },
+      "sources": {
+        "MLAAD": 2097,
+        "commonvoice_27_tr_fixed": 2298,
+        "girenit-tts-tr-synthetic": 201
+      },
+      "labels": {
+        "0": 2298,
+        "1": 2298
+      },
+      "duplicate_paths": 0,
+      "duplicate_clip_ids": 0,
+      "fleurs_external_overlap": {}
+    },
+    "pilot_v1": {
+      "path": "veri/manifestler/turkish_channel_benchmark_v1_pilot.jsonl",
+      "sha256": "4e6b2716ab72142726500726bbac34e8423175cdb9c4a473bfb210ddde229763",
+      "rows": 192,
+      "splits": {
+        "test": 64,
+        "dev": 32,
+        "train": 96
+      },
+      "sources": {
+        "MLAAD": 88,
+        "commonvoice_27_tr_fixed": 96,
+        "girenit-tts-tr-synthetic": 8
+      },
+      "labels": {
+        "0": 96,
+        "1": 96
+      },
+      "duplicate_paths": 0,
+      "duplicate_clip_ids": 0,
+      "fleurs_external_overlap": {}
+    },
+    "development_v2": {
+      "path": "veri/manifestler/protokol-v2/turkish_channel_development_v2.jsonl",
+      "sha256": "b24e50194ec82cc5f535eaa9937f35882d793c5b75d0616318bfedf65f5d6e37",
+      "rows": 2996,
+      "splits": {
+        "dev": 800,
+        "train": 2196
+      },
+      "sources": {
+        "MLAAD": 1297,
+        "commonvoice_27_tr_fixed": 1498,
+        "girenit-tts-tr-synthetic": 201
+      },
+      "labels": {
+        "0": 1498,
+        "1": 1498
+      },
+      "duplicate_paths": 0,
+      "duplicate_clip_ids": 0,
+      "fleurs_external_overlap": {}
+    }
+  },
+  "development_v2_cv_speaker_overlap": {
+    "train_dev": 0,
+    "train_test": 0,
+    "dev_test": 0,
+    "counts": {
+      "train": 0,
+      "dev": 0,
+      "test": 0
+    }
+  },
+  "sci_05_pilot_vs_benchmark_v1": {
+    "pilot_total": 192,
+    "pilot_exact_path_and_split_overlap": 192,
+    "pilot_test_total": 64,
+    "pilot_test_exact_overlap": 64,
+    "pilot_is_untouched_test": false,
+    "classification": "exploratory_only"
+  }
+}

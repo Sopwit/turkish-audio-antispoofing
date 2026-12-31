@@ -241,6 +241,7 @@ kontrol eder. CI da aynı kontrolleri çalıştırır.
 ## Belgeler
 
 - [Script kataloğu](scripts/README.md)
+- [Araştırma raporları ve denetim özetleri](docs/reports/README.md)
 - [Veri setleri](dataset/README.md)
 - [Deney çıktıları](experiments/README.md)
 - [Proje belgeleri](docs/README.md)
