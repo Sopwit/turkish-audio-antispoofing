@@ -85,8 +85,11 @@ normalize_path_input() {
   if [[ ${#val} -ge 2 ]]; then
     if [[ ( "$val" == \"*\" ) || ( "$val" == \'*\' ) ]]; then
       val="${val:1:${#val}-2}"
+      val="${val#"${val%%[![:space:]]*}"}"
+      val="${val%"${val##*[![:space:]]}"}"
     fi
   fi
+  # shellcheck disable=SC2088
   if [[ "$val" == "~" ]]; then
     val="$HOME"
   elif [[ "$val" == "~/"* ]]; then

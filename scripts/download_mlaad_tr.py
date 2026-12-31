@@ -66,6 +66,10 @@ def main():
     for folder in folders:
         print_flush("  " + folder.path.removeprefix(TR_ROOT + "/"))
 
+    if not folders:
+        print_flush(f"HATA: {REPO}/{TR_ROOT} altinda Turkce TTS klasoru bulunamadi.")
+        return 1
+
     if args.list:
         return 0
 

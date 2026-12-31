@@ -47,6 +47,11 @@ Kurulum ve veri seçenekleri:
                             commonvoice_28_tr_full olarak dışa aktarır (QUOTE_NONE + speaker_id doğrulamalı)
   --mlaad-limit <N>         MLAAD her Türkçe TTS klasöründen en fazla N dosya (varsayılan: 20)
   --mlaad-full              Tüm Türkçe MLAAD dosyalarını indir (büyük/yavaş)
+  --skip-commonvoice        Eski HF commonvoice_17_tr_fixed indirmesini atla
+  --skip-fleurs             FLEURS_TR indirmesini atla
+  --skip-girenit            girenit-tts-tr-synthetic indirmesini atla
+  --skip-anilosan           Synthetic_Turkish_TTS_Data indirmesini atla
+  --skip-mlaad              MLAAD indirmesini atla
   -h, --help                Bu yardımı göster
 EOF
 }
@@ -65,6 +70,11 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || { echo "HATA: --mlaad-limit bir sayı bekliyor." >&2; exit 2; }
       MLAAD_LIMIT="$2"; HAS_EXPLICIT_FLAGS=1; HAS_DATASET_FLAGS=1; shift 2 ;;
     --mlaad-full) MLAAD_FULL=1; HAS_EXPLICIT_FLAGS=1; HAS_DATASET_FLAGS=1; shift ;;
+    --skip-commonvoice) SKIP_COMMONVOICE17=1; HAS_EXPLICIT_FLAGS=1; shift ;;
+    --skip-fleurs) SKIP_FLEURS=1; HAS_EXPLICIT_FLAGS=1; shift ;;
+    --skip-girenit) SKIP_GIRENIT=1; HAS_EXPLICIT_FLAGS=1; shift ;;
+    --skip-anilosan) SKIP_ANILOSAN=1; HAS_EXPLICIT_FLAGS=1; shift ;;
+    --skip-mlaad) SKIP_MLAAD=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --cpu-only) CPU_ONLY=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --interactive) INTERACTIVE=1; shift ;;
     --non-interactive) NON_INTERACTIVE=1; shift ;;
@@ -80,8 +90,11 @@ normalize_path_input() {
   if [[ ${#val} -ge 2 ]]; then
     if [[ ( "$val" == \"*\" ) || ( "$val" == \'*\' ) ]]; then
       val="${val:1:${#val}-2}"
+      val="${val#"${val%%[![:space:]]*}"}"
+      val="${val%"${val##*[![:space:]]}"}"
     fi
   fi
+  # shellcheck disable=SC2088
   if [[ "$val" == "~" ]]; then
     val="$HOME"
   elif [[ "$val" == "~/"* ]]; then
@@ -259,15 +272,39 @@ ensure_venv() {
       echo "HATA: venv oluşturulamadı. Debian/Ubuntu sistemlerde 'sudo apt install python3-venv' gerekebilir." >&2
       exit 1
     fi
-  elif [[ ! -x "$ENV_DIR/bin/python" ]]; then
-    echo "HATA: Mevcut sanal ortam bozuk: $ENV_DIR/bin/python. Otomatik silinmedi." >&2
-    exit 1
   else
     printf '\n==> Mevcut sanal ortam kullanılacak: %s\n' "$ENV_DIR"
+  fi
+  if [[ ! -x "$ENV_DIR/bin/python" || ! -f "$ENV_DIR/bin/activate" ]]; then
+    echo "HATA: Sanal ortam eksik veya bozuk: $ENV_DIR (python veya activate eksik). Otomatik silinmedi." >&2
+    exit 1
+  fi
+  if ! "$ENV_DIR/bin/python" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)'; then
+    echo "HATA: Sanal ortam Python 3.11 veya üstü değil: $ENV_DIR. Otomatik silinmedi." >&2
+    exit 1
   fi
   ENV_DIR="$(cd -- "$ENV_DIR" && pwd -P)"
   # shellcheck disable=SC1091
   source "$ENV_DIR/bin/activate"
+  ACTIVE_ENV_DIR="${VIRTUAL_ENV:-}"
+  if [[ -d "$ACTIVE_ENV_DIR" ]]; then
+    ACTIVE_ENV_DIR="$(cd -- "$ACTIVE_ENV_DIR" && pwd -P)"
+  fi
+  if [[ "$ACTIVE_ENV_DIR" != "$ENV_DIR" ]]; then
+    echo "HATA: Sanal ortam aktivasyonu beklenen konumu göstermiyor: ${VIRTUAL_ENV:-tanımsız}" >&2
+    echo "Ortam silinmedi. Taşınmış veya bozulmuş olabilir; yeniden adlandırıp kurulumu tekrar çalıştırın." >&2
+    exit 1
+  fi
+  python - <<'PY'
+import sys
+if sys.version_info < (3, 11):
+    raise SystemExit(f"Sanal ortam Python 3.11+ değil: {sys.version}")
+print('Etkin Python:', sys.version.split()[0])
+PY
+  if ! python -m pip --version >/dev/null 2>&1; then
+    echo "HATA: Sanal ortamda pip çalışmıyor (eksik/yarım .venv veya python3-venv eksik olabilir): $ENV_DIR. Otomatik silinmedi." >&2
+    exit 1
+  fi
   HF="$ENV_DIR/bin/hf"
 }
 
@@ -301,13 +338,17 @@ if [[ "$MODE" == "All" || "$MODE" == "Setup" ]]; then
     python -m pip install --upgrade torch torchaudio --index-url https://download.pytorch.org/whl/cpu
   fi
 
+  REQ_FILE=""
   if [[ -f "$ROOT/requirements.txt" ]]; then
-    printf '\n==> requirements.txt paketleri kuruluyor\n'
-    python -m pip install -r "$ROOT/requirements.txt"
+    REQ_FILE="$ROOT/requirements.txt"
+  elif [[ -f "$SCRIPT_DIR/requirements.txt" ]]; then
+    REQ_FILE="$SCRIPT_DIR/requirements.txt"
   else
-    echo "HATA: requirements.txt bulunamadı: $ROOT/requirements.txt" >&2
+    echo "HATA: requirements.txt bulunamadı: $ROOT/requirements.txt veya $SCRIPT_DIR/requirements.txt" >&2
     exit 1
   fi
+  printf '\n==> requirements.txt paketleri kuruluyor (%s)\n' "$REQ_FILE"
+  python -m pip install -r "$REQ_FILE"
 
   printf '\n==> AASIST resmî kaynak kodu (commit=%s)\n' "$AASIST_COMMIT"
   if [[ -f "$SOURCE_DIR/main.py" ]]; then

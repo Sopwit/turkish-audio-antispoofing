@@ -91,7 +91,7 @@ bash setup-linux.sh
 bash setup-linux.sh --mode Setup
 bash setup-linux.sh --mode All --mlaad-limit 20
 bash setup-linux.sh --mode Datasets --cv28-archive /path/to/commonvoice_28_tr_archive
-# Kurulum sonunda gösterilen sanal ortamı etkinleştirin (örn. source .venv-aasist-linux/bin/activate)
+# Kurulum sonunda gösterilen sanal ortamı etkinleştirin (örn. source .venv/bin/activate)
 ```
 
 > **Common Voice 28.0 TR notu:** Resmî arşiv Mozilla Data Collective üzerinden elle indirilir. Üç platform betiğinde de `--cv28-archive` / `-Cv28Archive` verildiğinde `download_commonvoice_tr.py --all --require-speaker-id` komutuyla `commonvoice_28_tr_full` klasörüne dışa aktarılır.

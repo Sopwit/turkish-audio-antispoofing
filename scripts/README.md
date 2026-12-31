@@ -10,10 +10,9 @@ ve deney çıktısını Git’e eklemez.
 |---|---|---|
 | [`../setup-macos.sh`](../setup-macos.sh) | macOS Apple Silicon | Etkileşimli menü veya bayraklarla macOS ortam ve veri kurulumu (Python 3.14) |
 | [`../setup-windows.ps1`](../setup-windows.ps1) | Windows 10/11 x64 | Etkileşimli menü veya bayraklarla Windows ortam ve veri kurulumu (Python 3.14) |
-| `../setup-linux.sh` | Linux x86_64/arm64 | Etkileşimli menü veya bayraklarla Linux ortam ve veri kurulumu (Python 3.11–3.14, CPU/CUDA) |
+| [`../setup-linux.sh`](../setup-linux.sh) | Linux x86_64/arm64 | Etkileşimli menü veya bayraklarla doğrudan Linux ortam, CPU/CUDA PyTorch ve veri kurulumu (Python 3.11–3.14) |
 | [`install-macos.sh`](install-macos.sh) | macOS | Ayrıntılı Python, bağımlılık ve ağırlık kurulumu |
 | [`install-windows.ps1`](install-windows.ps1) | Windows | Ayrıntılı kurulum ve veri seçenekleri |
-| `install-linux.sh` | Linux | Ayrıntılı Linux Python, CPU/CUDA PyTorch, bağımlılık ve veri kurulumu |
 | [`check_repository.py`](check_repository.py) | Tüm platformlar | Repo ve manifest kalite kontrolü |
 | [`validate_manifest.py`](validate_manifest.py) | Tüm platformlar | Split, speaker leakage ve sınıf dengesi kontrolü |
 | [`project_paths.py`](project_paths.py) | Tüm platformlar | Ayrık çalışma alanı ve tek başına klon için veri, manifest, ağırlık ve koşu yollarını çözümler |

@@ -65,7 +65,8 @@ foreach ($name in @(
 
 # If invoked with no explicit flags in an interactive shell, enable menu mode
 $hasExplicit = ($PSBoundParameters.Count -gt 0)
-if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicit -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+$isInputRedirected = try { [Console]::IsInputRedirected } catch { $true }
+if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicit -and [Environment]::UserInteractive -and -not $isInputRedirected) {
     $arguments['Interactive'] = $true
 }
 

@@ -853,7 +853,8 @@ try {
     Write-Host ' TUBITAK 2209-A | WINDOWS TEK SCRIPT' -ForegroundColor Cyan
     Write-Host '============================================' -ForegroundColor Cyan
     $hasExplicitFlags = ($PSBoundParameters.Count -gt 0)
-    if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicitFlags -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+    $isInputRedirected = try { [Console]::IsInputRedirected } catch { $true }
+    if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicitFlags -and [Environment]::UserInteractive -and -not $isInputRedirected) {
         $Interactive = $true
     }
     if (-not $NonInteractive -and $Interactive) {

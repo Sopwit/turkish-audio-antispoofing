@@ -20,13 +20,22 @@ dosyaları ve manifestler Git üzerinden dağıtılmaz.
 | `Synthetic_Turkish_TTS_Data/` | Sentetik | Parquet tabanlı TTS verisi | Sağlayıcı koşulları (`Anilosan15/Synthetic_Turkish_TTS_Data`; otomatik) |
 | `turkic_languages_model/` | Yardımcı ASR | İsteğe bağlı, sahtecilik sınıfı değildir | Sağlayıcı koşulları (opsiyonel Google Drive arşivi) |
 
-Windows’ta indirme akışı için:
+Otomatik indirme akışı üç platformda da desteklenir:
+
+```bash
+# macOS Apple Silicon
+bash setup-macos.sh --mode All --mlaad-limit 20
+
+# Linux x86_64/arm64
+bash setup-linux.sh --mode All --mlaad-limit 20
+```
 
 ```powershell
+# Windows 10/11 x64
 .\setup-windows.ps1 -Mode All -MlaadLimit 20
 ```
 
-Manuel/ macOS akışında veri sağlayıcılarından dosyaları ilgili klasörlere
+Manuel kurulumda veri sağlayıcılarından dosyaları ilgili klasörlere
 yerleştirin. Lisans, atıf, erişim ve yeniden dağıtım koşullarını ayrıca
 inceleyin.
 

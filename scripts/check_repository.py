@@ -15,6 +15,7 @@ REQUIRED_FILES = (
     "README.md",
     "CONTRIBUTING.md",
     "project-layout.json",
+    "setup-linux.sh",
     "setup-macos.sh",
     "setup-windows.ps1",
     "scripts/install-macos.sh",
