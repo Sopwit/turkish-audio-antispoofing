@@ -8,17 +8,17 @@ dosyaları ve manifestler Git üzerinden dağıtılmaz.
 
 ## Veri kaynakları
 
-| Klasör | Tür | Kullanım |
-|---|---|---|
-| `commonvoice_28_tr_full/` | Gerçek | Tam Common Voice 28.0 TR dışa aktarımı (**65.270** WAV, 1.704 konuşmacı); **Protokol v5** insan konuşması kaynağı |
-| `Real-TurnTurk/` *(ham)* | Gerçek | Doğrulanmış 6 konuşmacılı (`p01`–`p06`) doğal Türkçe konuşma; **Protokol v5** ve harici kontrol kaynağı |
-| `commonvoice_27_tr_fixed/` | Gerçek | Tarihsel konuşmacı ayrımlı deneyin insan konuşması kaynağı (64.808 WAV; Protokol v5'te kullanılmaz) |
-| `commonvoice_17_tr_fixed/` | Gerçek | Eski akışın insan konuşması kaynağı (`client_id` yok) |
-| `FLEURS_TR/` | Gerçek | İnsan konuşması ve harici değerlendirme (Protokol v5 eğitim/dev/test dışında) |
-| `MLAAD/` | Sentetik | TTS üreticileri arası çeşitlilik |
-| `girenit-tts-tr-synthetic/` | Sentetik | Türkçe TTS örnekleri |
-| `Synthetic_Turkish_TTS_Data/` | Sentetik | Parquet tabanlı TTS verisi |
-| `turkic_languages_model/` | Yardımcı ASR | İsteğe bağlı, sahtecilik sınıfı değildir |
+| Klasör | Tür | Kullanım | Lisans / Erişim |
+|---|---|---|---|
+| `commonvoice_28_tr_full/` | Gerçek | Tam Common Voice 28.0 TR dışa aktarımı (**65.270** WAV, 1.704 konuşmacı); **Protokol v5** insan konuşması kaynağı | CC0-1.0 (Mozilla Data Collective; elle indirme, konuşmacı klonlama yasak) |
+| `Real-TurnTurk/` *(ham)* | Gerçek | Doğrulanmış 6 konuşmacılı (`p01`–`p06`) doğal Türkçe konuşma; **Protokol v5** ve harici kontrol kaynağı | Sağlayıcı lisans/kullanım koşulları (elle yerleştirme) |
+| `commonvoice_27_tr_fixed/` | Gerçek | Tarihsel konuşmacı ayrımlı deneyin insan konuşması kaynağı (64.808 WAV; Protokol v5'te kullanılmaz) | CC0-1.0 (tarihsel Mozilla Common Voice arşivi; elle indirme) |
+| `commonvoice_17_tr_fixed/` | Gerçek | Eski akışın insan konuşması kaynağı (`client_id` yok) | CC0-1.0 / Hugging Face (`ysdede/commonvoice_17_tr_fixed`; otomatik, tarihsel) |
+| `FLEURS_TR/` | Gerçek | İnsan konuşması ve harici değerlendirme (Protokol v5 eğitim/dev/test dışında) | CC BY 4.0 (`google/fleurs` `tr_tr`; otomatik) |
+| `MLAAD/` | Sentetik | TTS üreticileri arası çeşitlilik | Sağlayıcı / araştırma koşulları (`mueller91/MLAAD` `fake/tr`; otomatik, `--limit`/`--full`) |
+| `girenit-tts-tr-synthetic/` | Sentetik | Türkçe TTS örnekleri | Sağlayıcı koşulları (`girenit/girenit-tts-tr-synthetic`; otomatik) |
+| `Synthetic_Turkish_TTS_Data/` | Sentetik | Parquet tabanlı TTS verisi | Sağlayıcı koşulları (`Anilosan15/Synthetic_Turkish_TTS_Data`; otomatik) |
+| `turkic_languages_model/` | Yardımcı ASR | İsteğe bağlı, sahtecilik sınıfı değildir | Sağlayıcı koşulları (opsiyonel Google Drive arşivi) |
 
 Windows’ta indirme akışı için:
 
@@ -36,7 +36,7 @@ metadata dosyalarıyla dışa aktarın:
 ```bash
 python scripts/download_commonvoice_tr.py \
   --source-dir /path/to/cv-corpus-tr \
-  --output "$(python scripts/project_paths.py data)/commonvoice_17_tr_fixed" \
+  --output "$(python scripts/project_paths.py data)/commonvoice_28_tr_full" \
   --all \
   --require-speaker-id
 ```

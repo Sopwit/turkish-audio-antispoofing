@@ -23,14 +23,14 @@
 - **Yeniden üretilebilirlik:** Her yeni deney yeni bir klasör, her yeni rapor yeni bir dosya kullanır; eski manifestler ve sonuçlar ezilmez. Koşularda kod commit’i, manifest SHA-256’sı, tohum, cihaz ve eşik kaydedilir.
 - **Değerlendirme:** Test sonuçları dev üzerinde dondurulmuş eşikle alınır; sınıf-yönlü metrikler (`real_false_alarm_rate`, `spoof_miss_rate`, `spoof_recall`, `EER`, `ROC-AUC`, `balanced_accuracy`) ayrı raporlanır.
 - **Kapanış:** Bir madde ancak kabul kriterleri kanıtıyla tamamlanınca kapatılır; veri veya izin yoksa madde açık kalır.
-- **Yayın:** Commit ve `git push origin main` ayrı açık onay gerektirir; `--mirror`, force-push ve özel ref push kullanılmaz.
+- **Sürüm ve depo disiplini:** Ana dal (`main`) üzerinde geçmişi yeniden yazan işlemler (`--force`, `--mirror`) kullanılmaz; her kod veya doküman güncellemesi repo kontrollerinden geçirilerek temiz biçimde commit edilir.
 
 ## 2. Güncel başlangıç durumu
 
 | Alan | Durum |
 | --- | --- |
 | Kod ve testler | 32/32 birim testi geçiyor; `scripts/check_repository.py` başarılı |
-| Python ortamı | Python 3.14.11, torch 2.16.0, transformers 5.27.1, MPS etkin; 102 paketlik freeze |
+| Python ortamı | Yerel referans ortam anlık görüntüsü: Python 3.14.11, torch 2.16.0, transformers 5.27.1, MPS etkin (102 paketlik yerel freeze; taşınabilir bağımlılıklar `requirements.txt` içinde) |
 | Model doğrulama | AASIST, AASIST-L, RawNet2 ve RawGAT-ST ağırlıkları CPU’da yüklendi |
 | Common Voice 28 TR | Tam export: 65.270 WAV (`train` 41.559, `validation` 11.833, `test` 11.878), 1.704 konuşmacı, 0 split çakışması |
 | Protokol v3/v4 | Tarihsel; v4 eski 64.555 kayıtlık CV28 export’una dayanır |
@@ -49,7 +49,7 @@
 | 3 | `DATA-01` — CV27/CV28 kapsam kararı | Kapatıldı (P1) | 31 Aralık 2026: CV27 farkı tarihsel bırakıldı; CV28 tam export (`65.270`) ve v5 ile devam kararı alındı |
 | 4 | `SCI-03` — nihai çoklu tohumlu koşular | Sona bırakıldı (P1) | `SCI-01` yönü ve temiz çalışma ağacı |
 | 5 | `SCI-02` — nihai değerlendirme | En son (P1) | `SCI-01`, `SCI-03` ve `SCI-04` sonuçları |
-| 6 | Araştırma ve mühendislik birikimi | Açık (P2) | `SCI-01`–`SCI-05` sonrası önceliklendirilir |
+| 6 | Araştırma ve mühendislik birikimi | Açık (P2) | `SCI-01`–`SCI-04` sonrası önceliklendirilir |
 | 7 | Ürünleştirme seçenekleri | Koşullu (P2) | Ürünleştirme kararı verilirse |
 
 ## 4. Aşamalar
@@ -129,7 +129,7 @@ CV27 resmî arşivi erişilemez durumdadır; 395 kayıt farkı doğrudan doğrul
 
 ## 5. Araştırma ve mühendislik birikimi (P2)
 
-Bu maddeler doğrulanmış kod hatası değildir; `SCI-01`–`SCI-05` çözüldükten sonra önceliklendirilir.
+Bu maddeler doğrulanmış kod hatası değildir; `SCI-01`–`SCI-04` çözüldükten sonra önceliklendirilir.
 
 ### Veri ve kanal koşulları
 
@@ -157,7 +157,7 @@ Bu maddeler doğrulanmış kod hatası değildir; `SCI-01`–`SCI-05` çözüld�
 
 ## 6. Yayın ve kapanış kontrol listesi
 
-Her kod/doküman değişikliğinden sonra:
+Her kod, protokol veya doküman güncellemesinden önce çalıştırılacak depo kontrolleri:
 
 ```bash
 python3 scripts/check_repository.py
@@ -166,13 +166,12 @@ git status --short --branch
 git diff --stat
 ```
 
-- [ ] Testlerin tamamı geçiyor (güncel: 32 test).
-- [ ] `check_repository.py` başarılı.
-- [ ] Public depoda hassas veri, mutlak yol, `.env`, token, ses, manifest ve checkpoint yok.
-- [ ] Yeni veri ve deney çıktıları public depo dışında tutuluyor.
-- [ ] Değişiklikler kullanıcı onayıyla commit ediliyor; commit yazarı `Sopwit <131982697+Sopwit@users.noreply.github.com>`.
-- [ ] Push yalnızca onayla ve `git push origin main` ile yapılıyor; `git ls-remote origin` yalnızca `refs/heads/main` gösteriyor.
-- [ ] Açık maddeler kapanmadan `[x]` yapılmıyor; kapanan her madde tarih ve kanıtla kaydediliyor.
+- [ ] Birim testlerinin tamamı geçiyor (`python3 -m unittest discover -s tests`).
+- [ ] `python3 scripts/check_repository.py` başarılı.
+- [ ] Public depoda hassas veri, makineye özgü mutlak yol, `.env`, token, ham ses, manifest ve checkpoint yok.
+- [ ] Yeni veri setleri ve deney çıktıları `.gitignore` kuralları doğrultusunda depo dışında tutuluyor.
+- [ ] Değişiklikler gözden geçirilip ana dala (`main`) standart akışla (force-push veya `--mirror` olmadan) aktarılıyor.
+- [ ] Açık bilimsel maddeler kabul kriterleri kanıtıyla doğrulanmadan `[x]` olarak işaretlenmiyor; kapanan her madde tarih ve kanıtla kaydediliyor.
 
 ## 7. Bilinen engeller
 

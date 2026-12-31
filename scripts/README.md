@@ -8,10 +8,12 @@ ve deney çıktısını Git’e eklemez.
 
 | Script | Platform | Görev |
 |---|---|---|
-| [`../setup-macos.sh`](../setup-macos.sh) | macOS Apple Silicon | Tek komutla macOS ortam kurulumu |
-| [`../setup-windows.ps1`](../setup-windows.ps1) | Windows 10/11 x64 | Tek komutla Windows ortam/veri kurulumu |
+| [`../setup-macos.sh`](../setup-macos.sh) | macOS Apple Silicon | Etkileşimli menü veya bayraklarla macOS ortam ve veri kurulumu (Python 3.14) |
+| [`../setup-windows.ps1`](../setup-windows.ps1) | Windows 10/11 x64 | Etkileşimli menü veya bayraklarla Windows ortam ve veri kurulumu (Python 3.14) |
+| `../setup-linux.sh` | Linux x86_64/arm64 | Etkileşimli menü veya bayraklarla Linux ortam ve veri kurulumu (Python 3.11–3.14, CPU/CUDA) |
 | [`install-macos.sh`](install-macos.sh) | macOS | Ayrıntılı Python, bağımlılık ve ağırlık kurulumu |
 | [`install-windows.ps1`](install-windows.ps1) | Windows | Ayrıntılı kurulum ve veri seçenekleri |
+| `install-linux.sh` | Linux | Ayrıntılı Linux Python, CPU/CUDA PyTorch, bağımlılık ve veri kurulumu |
 | [`check_repository.py`](check_repository.py) | Tüm platformlar | Repo ve manifest kalite kontrolü |
 | [`validate_manifest.py`](validate_manifest.py) | Tüm platformlar | Split, speaker leakage ve sınıf dengesi kontrolü |
 | [`project_paths.py`](project_paths.py) | Tüm platformlar | Ayrık çalışma alanı ve tek başına klon için veri, manifest, ağırlık ve koşu yollarını çözümler |
@@ -91,8 +93,14 @@ python scripts/download_commonvoice_tr.py --limit 1000
 python scripts/download_commonvoice_tr.py --all
 python scripts/download_mlaad_tr.py --list
 python scripts/download_mlaad_tr.py --model bark --limit 20
-python scripts/download_mlaad_tr.py --all
+python scripts/download_mlaad_tr.py --limit 20
+python scripts/download_mlaad_tr.py --full
 ```
+
+`download_mlaad_tr.py` içinde `--limit N` (varsayılan `20`) her Türkçe TTS
+klasöründen indirilecek en fazla dosya sayısını belirler; `--full` (ve geriye
+dönük uyumlu `--all`) seçilen veya tüm Türkçe klasörlerdeki bütün dosyaları
+indirir.
 
 Speaker-disjoint Common Voice için Mozilla Data Collective’den indirilen resmi
 arşivi kullanın. Arşivde `clips/`, `train.tsv`, `dev.tsv` ve `test.tsv`
@@ -101,7 +109,7 @@ bulunmalıdır:
 ```bash
 python scripts/download_commonvoice_tr.py \
   --source-dir /path/to/cv-corpus-tr \
-  --output "$(python scripts/project_paths.py data)/commonvoice_17_tr_fixed" \
+  --output "$(python scripts/project_paths.py data)/commonvoice_28_tr_full" \
   --all \
   --require-speaker-id
 python scripts/create_turkish_manifest.py \
@@ -195,14 +203,23 @@ python scripts/verify_models.py --model AASIST --device mps
 - Windows NVIDIA: uyumlu NVIDIA sürücüsü ve CUDA uyumlu PyTorch kurulumu
   gerekir.
 - Windows CPU: çalışır ancak eğitim yavaştır.
-- Linux: platform kurulum betiği yoktur; manuel sanal ortam kurun.
+- Linux x86_64/arm64: `bash setup-linux.sh` ile etkileşimli menüden veya bayraklarla (`--mode Setup|All|Datasets|MLAAD|Check`, `--cv28-archive`, `--cpu-only`) Python 3.11–3.14 ortamı kurulabilir; CUDA algılanır veya `--cpu-only` ile CPU PyTorch seçilebilir.
 
 Türkçe deneylerde eski ASVspoof akışı olan `aasist-source/main.py` yerine
 `run_turkish_pipeline.py` veya `train_turkish.py` kullanın.
 
 ## AASIST-L telefon kanalı protokolü
 
-`prepare_turkish_protocol_v2.py` kaynak manifestlerden bir envanter ve yalnız
+> **Tarihsel v2 notu:** Aşağıdaki `prepare_turkish_protocol_v2.py` örneği
+> **tarihsel Protokol v2** akışını belgeler. Güncel protokol oluşturma adımı
+> için [`prepare_turkish_protocol_v5.py`](prepare_turkish_protocol_v5.py)
+> kullanın (tam Common Voice 28.0 TR + Real-TurnTurk + sentetik kaynaklar,
+> 16 kHz RMS-normalize ve süre-dengeli). Aşağıdaki `train_turkish.py --arm`
+> (sabit 1.000 adımlı checkpoint kaydı) ve `evaluate_turkish_channels.py --freeze` /
+> `--lock` değerlendirme akışı güncel protokol sürümlerinde de aynı şekilde
+> geçerlidir.
+
+`prepare_turkish_protocol_v2.py` (tarihsel) kaynak manifestlerden bir envanter ve yalnız
 train/dev içeren bir geliştirme manifesti yazar. Yeni dizin seçin. FLEURS,
 geliştirme dışında tutulur. Geçmiş sonuç `P0`, orijinal AASIST-L ağırlığıyla
 yapılan eğitim içermeyen değerlendirme `M0` olarak adlandırılır.
