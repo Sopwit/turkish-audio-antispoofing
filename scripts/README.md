@@ -158,10 +158,15 @@ python scripts/train_turkish.py \
 ```
 
 `--weights` başlangıç ağırlığı, `--output` deney klasörü, `--seed` deney
-tekrarlanabilirliği için kullanılır. Test değerlendirmesi en iyi dev checkpoint
-üzerinde yapılır. `metrics.json` içinde EER, ROC-AUC, F1, precision, recall,
-balanced accuracy ve confusion matrix kaydedilir. Varsayılan çıktılar
-`python scripts/project_paths.py runs` ile gösterilen dizindedir.
+tekrarlanabilirliği için kullanılır. `train_turkish.py` yalnız train/dev
+splitlerini kullanır; test splitine eğitim sırasında bakılmaz. `metrics.json`
+eğitim ve dev kayıp/doğruluk geçmişini, seçilen checkpoint adımlarını ve
+manifest/checkpoint özetlerini kaydeder. Test sonuçlarını checkpoint seçimi
+tamamlandıktan sonra ayrı değerlendirme akışında hesaplayın. AASIST-L kanal
+protokolünde eşik kilitleme ve bağımsız test değerlendirmesi için aşağıdaki
+`evaluate_turkish_channels.py --freeze` ve `--lock` adımlarını kullanın.
+Varsayılan çıktılar `python scripts/project_paths.py runs` ile gösterilen
+dizindedir.
 
 Model doğrulama:
 
