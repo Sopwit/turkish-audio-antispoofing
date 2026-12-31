@@ -23,7 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from aasist_protocol import config_fingerprint, channel_training_rows, experiment_settings, require_clean_development, sha256, verify_initial_weights
 from metrics import classification_metrics  # noqa: E402
-from project_paths import PATHS, audio_path  # noqa: E402
+from project_paths import PATHS, audio_path
+from reproducibility import build_run_summary, portable_path, write_run_summary  # noqa: E402
 
 
 def pad_random(audio: np.ndarray, length: int) -> np.ndarray:
@@ -254,8 +255,8 @@ def main() -> int:
             checkpoint_steps = steps
             torch.save(model.state_dict(), args.output / "best.pth")
     (args.output / "metrics.json").write_text(json.dumps({
-        "config": str(args.config.resolve()),
-        "manifest": str(args.manifest.resolve()),
+        "config": portable_path(args.config),
+        "manifest": portable_path(args.manifest),
         "manifest_sha256": sha256(args.manifest),
         "device": str(device),
         "epochs": epochs,
@@ -269,9 +270,28 @@ def main() -> int:
         "experiment": protocol["version"] if protocol else None,
         "arm": args.arm,
         "initial_checkpoint_sha256": sha256(args.weights) if args.weights else None,
-        "channel_train_manifest_sha256": {str(path): sha256(path) for path in args.channel_train},
+        "channel_train_manifest_sha256": {
+            portable_path(path): sha256(path) for path in args.channel_train
+        },
         "history": history,
     }, indent=2) + "\n", encoding="utf-8")
+    summary = build_run_summary(
+        config_path=args.config,
+        manifest_path=args.manifest,
+        checkpoint_path=args.output / "best.pth",
+        command=sys.argv,
+        device=str(device),
+        seed=args.seed,
+        arm=args.arm,
+        extra={
+            "experiment": protocol["version"] if protocol else None,
+            "initial_checkpoint_sha256": sha256(args.weights) if args.weights else None,
+            "channel_train_manifest_sha256": {
+                portable_path(path): sha256(path) for path in args.channel_train
+            },
+        },
+    )
+    write_run_summary(args.output, summary)
     return 0
 
 

@@ -122,6 +122,7 @@ kurulur; ana Türkçe sahtecilik akışı için gerekli değildir.
 | [`run_turkish_pipeline.py`](run_turkish_pipeline.py) | Manifest, doğrulama ve eğitim akışını birleştirir |
 | [`train_turkish.py`](train_turkish.py) | Tek bir Türkçe modelini eğitir |
 | [`metrics.py`](metrics.py) | EER, ROC-AUC, F1 ve sınıflandırma metriklerini hesaplar |
+| [`reproducibility.py`](reproducibility.py) | Göreli yol, `run_summary.json` ve deterministik gzip (`mtime=0`) yardımcıları |
 | [`train_xlsr_turkish.py`](train_xlsr_turkish.py) | XLS-R ince ayarı yapar |
 | [`verify_models.py`](verify_models.py) | Yerel model ileri geçişini doğrular |
 | [`streaming_audio.py`](streaming_audio.py) | **Prototip:** Tek kanallı 16 kHz PCM akış pencereleme modülü; yalnız birim testlerinde kullanılır, eğitim/çıkarım akışına bağlı değildir |
