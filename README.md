@@ -12,8 +12,8 @@ deposudur.
 GitHub'dan yeni bir çalışma kopyası oluşturmak için:
 
 ```bash
-git clone https://github.com/Sopwit/turkce-ses-sahteciligi-tespiti.git
-cd turkce-ses-sahteciligi-tespiti
+git clone https://github.com/Sopwit/turkish-audio-antispoofing.git
+cd turkish-audio-antispoofing
 ```
 
 Kurulum ve eğitim komutlarını depo kökünden çalıştırın.
