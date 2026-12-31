@@ -1,5 +1,7 @@
 # Veri setleri
 
+> 🌐 **Dil / Language:** **Türkçe** | [English](README.en.md)
+
 Tek başına klonlanan depoda veri ve manifestler `dataset/` altındadır.
 Veriyi ve manifestleri kullanacak betikleri çalıştırmadan önce etkin yolları
 `python scripts/project_paths.py data` ve

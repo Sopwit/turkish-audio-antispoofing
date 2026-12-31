@@ -1,5 +1,7 @@
 # Script kataloğu
 
+> 🌐 **Dil / Language:** **Türkçe** | [English](README.en.md)
+
 Tüm komutlar depo kökünden çalıştırılır. Python scriptleri için kurulumdan
 sonra sanal ortamı etkinleştirin. Scriptler veri setlerini, model ağırlıklarını
 ve deney çıktısını Git’e eklemez.
@@ -38,6 +40,8 @@ python3 scripts/check_repository.py
 | [`prepare_turkish_protocol_v3.py`](prepare_turkish_protocol_v3.py) | CV27 + Real-TurnTurk + sentetik kaynaklardan 16 kHz RMS-normalize, süre-dengeli protokol v3 manifesti üretir |
 | [`prepare_turkish_protocol_v4.py`](prepare_turkish_protocol_v4.py) | CV28 + Real-TurnTurk + sentetik kaynaklardan 16 kHz RMS-normalize, süre-dengeli protokol v4 manifesti üretir (tarihsel; 64.555 CV28 export'u) |
 | [`prepare_turkish_protocol_v5.py`](prepare_turkish_protocol_v5.py) | Tam CV28 export'u (`commonvoice_28_tr_full`, 65.270) + Real-TurnTurk + sentetik kaynaklardan 16 kHz RMS-normalize, süre-dengeli protokol v5 manifesti üretir |
+| [`protocol_core.py`](protocol_core.py) | Protokol v6 için sinyal işleme (VAD, konfor gürültüsü, 7,2 kHz LPF, RMS), konuşmacı yeniden bölütleme, tabakalı örnekleme ve denetim yardımcıları |
+| [`prepare_turkish_protocol_v6.py`](prepare_turkish_protocol_v6.py) | `scripts/config/protocol-v6.json` ile kısayola dayanıklı, konuşmacı çeşitlendirilmiş Protokol v6 manifestlerini üretir (CV28 yeniden bölütleme + `Synthetic_Turkish_TTS_Data`, harici `Real-TurnTurk`/`FLEURS_TR`) |
 
 Önerilen sıra:
 
@@ -140,9 +144,13 @@ kurulur; ana Türkçe sahtecilik akışı için gerekli değildir.
 | [`metrics.py`](metrics.py) | EER, ROC-AUC, F1 ve sınıflandırma metriklerini hesaplar |
 | [`reproducibility.py`](reproducibility.py) | Göreli yol, `run_summary.json` ve deterministik gzip (`mtime=0`) yardımcıları |
 | [`aggregate_multiseed.py`](aggregate_multiseed.py) | Çoklu tohumlu değerlendirme JSON'larından `mean`, `std` ve %95 güven aralığı üretir |
+| [`rawboost.py`](rawboost.py) | Saf NumPy/SciPy RawBoost (algoritma 1–5) ve telefon kanalı dalga formu artırımları (G.711 μ-law/A-law, bant geçiren, paket kaybı) |
+| [`stats_eval.py`](stats_eval.py) | Kesin McNemar anlamlılık testi ve tabakalı küme bootstrap istatistiksel değerlendirme yardımcıları |
+| [`compare_runs.py`](compare_runs.py) | Değerlendirme koşuları arasında senkronize Markdown, CSV ve JSON karşılaştırma karneleri üretir |
+| [`predict.py`](predict.py) | Tekil ses dosyası için kayan pencereli Türkçe sahtecilik tespiti ve HTML/JSON rapor üreten çıkarım CLI'ı (TÜBİTAK 2209-A jüri demosu) |
 | [`train_xlsr_turkish.py`](train_xlsr_turkish.py) | XLS-R ince ayarı yapar |
 | [`verify_models.py`](verify_models.py) | Yerel model ileri geçişini doğrular |
-| [`streaming_audio.py`](streaming_audio.py) | **Prototip:** Tek kanallı 16 kHz PCM akış pencereleme modülü; yalnız birim testlerinde kullanılır, eğitim/çıkarım akışına bağlı değildir |
+| [`streaming_audio.py`](streaming_audio.py) | Tek kanallı 16 kHz PCM akış pencereleme ve PyTorch puanlama modülü; `predict.py` tekil dosya çıkarımı ve birim testlerinde kullanılır (eğitim akışına bağlı değildir) |
 
 Pipeline:
 
@@ -212,11 +220,12 @@ Türkçe deneylerde eski ASVspoof akışı olan `aasist-source/main.py` yerine
 > **Tarihsel v2 notu:** Aşağıdaki `prepare_turkish_protocol_v2.py` örneği
 > **tarihsel Protokol v2** akışını belgeler. Güncel protokol oluşturma adımı
 > için [`prepare_turkish_protocol_v5.py`](prepare_turkish_protocol_v5.py)
-> kullanın (tam Common Voice 28.0 TR + Real-TurnTurk + sentetik kaynaklar,
-> 16 kHz RMS-normalize ve süre-dengeli). Aşağıdaki `train_turkish.py --arm`
-> (sabit 1.000 adımlı checkpoint kaydı) ve `evaluate_turkish_channels.py --freeze` /
-> `--lock` değerlendirme akışı güncel protokol sürümlerinde de aynı şekilde
-> geçerlidir.
+> (tam Common Voice 28.0 TR + Real-TurnTurk + sentetik kaynaklar, 16 kHz
+> RMS-normalize ve süre-dengeli) veya kısayola dayanıklı yeni sürüm için
+> [`prepare_turkish_protocol_v6.py`](prepare_turkish_protocol_v6.py) kullanın.
+> Aşağıdaki `train_turkish.py --arm` (sabit 1.000 adımlı checkpoint kaydı) ve
+> `evaluate_turkish_channels.py --freeze` / `--lock` değerlendirme akışı güncel
+> protokol sürümlerinde de aynı şekilde geçerlidir.
 
 `prepare_turkish_protocol_v2.py` (tarihsel) kaynak manifestlerden bir envanter ve yalnız
 train/dev içeren bir geliştirme manifesti yazar. Yeni dizin seçin. FLEURS,

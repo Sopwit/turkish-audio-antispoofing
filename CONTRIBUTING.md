@@ -1,5 +1,7 @@
 # Katkı rehberi
 
+> 🌐 **Dil / Language:** **Türkçe** | [English](CONTRIBUTING.en.md)
+
 ## Başlamadan önce
 
 1. Küçük ve tek bir amaca odaklanan değişiklikler yapın.

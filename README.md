@@ -1,5 +1,7 @@
 # Türkçe Ses Sahteciliği Tespiti
 
+> 🌐 **Dil / Language:** **Türkçe** | [English](README.en.md)
+
 [![CI](https://github.com/Sopwit/turkish-audio-antispoofing/actions/workflows/python.yml/badge.svg)](https://github.com/Sopwit/turkish-audio-antispoofing/actions/workflows/python.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)

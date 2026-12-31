@@ -1,5 +1,7 @@
 # Güvenlik Politikası
 
+> 🌐 **Dil / Language:** **Türkçe** | [English](SECURITY.en.md)
+
 ## Güvenlik Açığı Bildirimi
 
 Bu depoda bir güvenlik açığı veya hassas yapılandırma hatası bulursanız herkese

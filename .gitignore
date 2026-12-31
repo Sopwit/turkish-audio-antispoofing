@@ -49,6 +49,7 @@ experiments/
 # Keep documentation in otherwise ignored output directories
 !**/README.md
 !**/README.tr.md
+!**/README.en.md
 
 # Downloaded datasets and generated audio
 dataset/**
@@ -56,6 +57,7 @@ dataset/**
 !dataset/**/
 !dataset/**/README.md
 !dataset/**/README.tr.md
+!dataset/**/README.en.md
 dataset/**/data/
 dataset/**/audio/
 dataset/phone_channel_8k/

@@ -1,5 +1,7 @@
 # Türkçe Ses Sahteciliği Tespiti — Yol Haritası
 
+> 🌐 **Dil / Language:** **Türkçe** | [English](ROADMAP.en.md)
+
 **Son güncelleme:** 31 Aralık 2026  
 **Kapsam:** Projenin güncel durumu, açık bilimsel maddeleri, veri/izin kararları ve mühendislik birikimi tek bu belgede izlenir. Eski plan, günlük, referans ve rapor belgeleri bu yol haritasında birleştirilerek kaldırılmıştır.
 

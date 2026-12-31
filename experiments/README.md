@@ -1,5 +1,7 @@
 # Deney çıktıları
 
+> 🌐 **Dil / Language:** **Türkçe** | [English](README.en.md)
+
 Tek başına klonlanan depoda kontrol noktaları ve metrikler için varsayılan konum `experiments/turkish/` olur.
 Etkin dizini `python scripts/project_paths.py runs` gösterir. Pipeline her
 çalıştırma için bu dizinde benzersiz bir alt klasör oluşturur ve
