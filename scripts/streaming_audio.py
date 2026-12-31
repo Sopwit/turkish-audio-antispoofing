@@ -41,6 +41,15 @@ class RemoteAudioWindows:
         self.buffer = []
         self.start_sample = start_sample
         self.expected_sample = start_sample
+        self._last_covered_end = start_sample
+
+    def _passes_vad(self, candidate):
+        voiced = 0
+        for i in range(0, WINDOW_SAMPLES, FRAME_SAMPLES):
+            frame = candidate[i:i + FRAME_SAMPLES]
+            if self.vad(frame):
+                voiced += len(frame)
+        return voiced >= self.minimum_voiced * WINDOW_SAMPLES
 
     def feed_pcm16le(self, pcm, first_sample):
         """A gap resets the window; it never joins unrelated audio segments."""
@@ -58,27 +67,48 @@ class RemoteAudioWindows:
         while len(self.buffer) >= WINDOW_SAMPLES:
             end = self.start_sample + WINDOW_SAMPLES
             candidate = self.buffer[:WINDOW_SAMPLES]
-            voiced = 0
-            for i in range(0, WINDOW_SAMPLES, FRAME_SAMPLES):
-                frame = candidate[i:i + FRAME_SAMPLES]
-                if self.vad(frame):
-                    voiced += len(frame)
-            if voiced >= self.minimum_voiced * WINDOW_SAMPLES:
+            if self._passes_vad(candidate):
                 windows.append(AudioWindow(self.start_sample, end, tuple(candidate)))
+            self._last_covered_end = end
             del self.buffer[:HOP_SAMPLES]
             self.start_sample += HOP_SAMPLES
+        return windows
+
+    def flush(self, *, pad_short: bool = True):
+        """Emit a final wrap-padded window for short clips or trailing remainders."""
+        if not self.buffer or self.expected_sample <= self._last_covered_end:
+            self.reset(self.expected_sample)
+            return []
+        if not pad_short:
+            self.reset(self.expected_sample)
+            return []
+        n = len(self.buffer)
+        repeats = (WINDOW_SAMPLES + n - 1) // n
+        candidate = (self.buffer * repeats)[:WINDOW_SAMPLES]
+        windows = []
+        if self._passes_vad(candidate):
+            windows.append(AudioWindow(self.start_sample, self.expected_sample, tuple(candidate)))
+        self.reset(self.expected_sample)
         return windows
 
 
 class TorchWindowScorer:
     """AASIST-L PyTorch scoring with an already-selected genuine-score threshold."""
 
-    def __init__(self, model, device, threshold):
-        if not isfinite(threshold) or not 0 <= threshold <= 1:
+    def __init__(self, model, device, threshold, temperature: float = 1.0):
+        if isinstance(threshold, bool) or not isfinite(threshold) or not 0 <= threshold <= 1:
             raise ValueError("Expected a frozen genuine-score threshold in [0, 1]")
+        if (
+            isinstance(temperature, bool)
+            or not isinstance(temperature, (int, float))
+            or not isfinite(temperature)
+            or temperature <= 0
+        ):
+            raise ValueError("Expected a finite positive temperature")
         self.model = model.to(device).eval()
         self.device = device
         self.threshold = threshold
+        self.temperature = float(temperature)
 
     def score(self, window):
         import torch
@@ -88,8 +118,47 @@ class TorchWindowScorer:
         with torch.inference_mode():
             audio = torch.tensor(window.pcm, dtype=torch.float32, device=self.device).unsqueeze(0)
             _, logits = self.model(audio)
-            genuine = torch.softmax(logits, dim=1)[0, 1].item()
+            genuine = torch.softmax(logits / self.temperature, dim=1)[0, 1].item()
         if not isfinite(genuine):
             raise ValueError("AASIST-L produced a non-finite genuine score")
         return {"start_sample": window.start_sample, "end_sample": window.end_sample,
                 "genuine_score": genuine, "flagged": genuine < self.threshold}
+
+    def score_batch(self, windows, *, batch_size: int = 8):
+        """Score a sequence of AudioWindow items in mini-batches."""
+        import torch
+
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
+        items = list(windows)
+        if not items:
+            return []
+        for window in items:
+            if len(window.pcm) != WINDOW_SAMPLES:
+                raise ValueError("AASIST-L requires exactly 64600 samples")
+
+        results = []
+        with torch.inference_mode():
+            for offset in range(0, len(items), batch_size):
+                chunk = items[offset:offset + batch_size]
+                audio = torch.tensor(
+                    [window.pcm for window in chunk],
+                    dtype=torch.float32,
+                    device=self.device,
+                )
+                _, logits = self.model(audio)
+                if logits.shape[0] != len(chunk):
+                    raise ValueError(
+                        f"Model returned {logits.shape[0]} rows for batch size {len(chunk)}"
+                    )
+                scores = torch.softmax(logits / self.temperature, dim=1)[:, 1].detach().cpu().tolist()
+                for window, genuine in zip(chunk, scores):
+                    if not isfinite(genuine):
+                        raise ValueError("AASIST-L produced a non-finite genuine score")
+                    results.append({
+                        "start_sample": window.start_sample,
+                        "end_sample": window.end_sample,
+                        "genuine_score": float(genuine),
+                        "flagged": float(genuine) < self.threshold,
+                    })
+        return results
