@@ -1,6 +1,8 @@
 # Referans belgeleri
 
-RedSprite çalışma alanında güncel çağrı belgeleri `04-tubitak-2209a/`,
-makaleler ve örnek çalışmalar `05-literatur/`, önceki teknik dokümanlar
-`06-arsiv/onceki-proje-belgeleri/` altında bulunur. Yerel kaynakların
-bağlantıları çalışma alanı kökündeki dosya haritasında listelenir.
+- [Veri kaynakları ve hazırlık](../../dataset/README.md)
+- [Telefon kanalı deney protokolü](../telefon-kanali-deneyi.md)
+- [Model ve üçüncü taraf kaynak bildirimleri](../../NOTICE)
+
+Başvuru dosyaları, iç raporlar ve indirilen yayınlar yerel çalışma alanında
+saklanır.

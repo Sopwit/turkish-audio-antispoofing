@@ -1,7 +1,6 @@
 # Deney çıktıları
 
-RedSprite'ta checkpoint'ler ve metrikler `03-deneyler/kosular/` altındadır.
-Tek başına klonlanan depoda varsayılan konum `experiments/turkish/` olur.
+Tek başına klonlanan depoda kontrol noktaları ve metrikler için varsayılan konum `experiments/turkish/` olur.
 Etkin dizini `python scripts/project_paths.py runs` gösterir. Pipeline her
 çalıştırma için bu dizinde benzersiz bir alt klasör oluşturur ve
 `run_summary.json` dosyasını oraya yazar.

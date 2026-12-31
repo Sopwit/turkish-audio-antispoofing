@@ -58,9 +58,11 @@ $WeightDir = Join-Path $SourceDir 'models\weights'
 $RunDir = Join-Path $Root 'experiments\turkish'
 $layoutFile = Join-Path $Root 'project-layout.json'
 $repoParent = Split-Path -Parent $Root
-if (((Split-Path -Leaf $repoParent) -eq '01-kod') -and
-    (Test-Path -LiteralPath $layoutFile -PathType Leaf)) {
-    $layout = (Get-Content -Raw -LiteralPath $layoutFile | ConvertFrom-Json).workspace
+$workspaceLayouts = @{'kod' = 'workspace'; '01-kod' = 'legacy_workspace'}
+$layoutName = $workspaceLayouts[(Split-Path -Leaf $repoParent)]
+if ($layoutName -and (Test-Path -LiteralPath $layoutFile -PathType Leaf)) {
+    $layouts = Get-Content -Raw -LiteralPath $layoutFile | ConvertFrom-Json
+    $layout = $layouts.$layoutName
     $baseDir = Split-Path -Parent $repoParent
     $RuntimeDir = Join-Path $baseDir $layout.runtime
     $DataDir = Join-Path $baseDir $layout.data

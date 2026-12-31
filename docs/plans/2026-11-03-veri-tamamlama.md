@@ -58,7 +58,7 @@ python scripts/download_commonvoice_tr.py --limit 300
 Türkçe TTS klasörlerinin tamamını indirmek için:
 
 ```bash
-python scripts/mlaad_tr_dilimli_indir.py --all
+python scripts/download_mlaad_tr.py --all
 ```
 
 Hugging Face erişim şartı veya token gerekirse:

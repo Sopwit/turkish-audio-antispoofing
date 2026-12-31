@@ -1,4 +1,4 @@
-"""Resolve paths for the RedSprite workspace or a standalone checkout."""
+"""Resolve paths for a separated project workspace or a standalone checkout."""
 
 import argparse
 import json
@@ -7,13 +7,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SEPARATED = ROOT.parent.name == "01-kod"
+_WORKSPACE_LAYOUTS = {"kod": "workspace", "01-kod": "legacy_workspace"}
+_LAYOUT_NAME = _WORKSPACE_LAYOUTS.get(ROOT.parent.name, "standalone")
+SEPARATED = _LAYOUT_NAME != "standalone"
 BASE = ROOT.parent.parent if SEPARATED else ROOT
 _LAYOUT = json.loads((ROOT / "project-layout.json").read_text(encoding="utf-8"))
-PATHS = {
-    name: BASE / directory
-    for name, directory in _LAYOUT["workspace" if SEPARATED else "standalone"].items()
-}
+PATHS = {name: BASE / directory for name, directory in _LAYOUT[_LAYOUT_NAME].items()}
 
 
 def audio_path(value: str, manifest: Path) -> Path:

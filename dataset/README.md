@@ -1,15 +1,16 @@
 # Veri setleri
 
-RedSprite çalışma alanındaki gerçek ve sentetik sesler `02-veri/islenmis/`,
-manifestler `02-veri/manifestler/` altında tutulur. `project_paths.py` bu yolları
-çalışma alanına göre çözümler. Büyük dosyalar Git’e eklenmez; yalnızca README
-ve küçük metadata dosyaları sürümlenir.
+Tek başına klonlanan depoda veri ve manifestler `dataset/` altındadır.
+Veriyi ve manifestleri kullanacak betikleri çalıştırmadan önce etkin yolları
+`python scripts/project_paths.py data` ve
+`python scripts/project_paths.py manifests` ile kontrol edin. Yerel ses
+dosyaları ve manifestler Git üzerinden dağıtılmaz.
 
 ## Veri kaynakları
 
 | Klasör | Tür | Kullanım |
 |---|---|---|
-| `commonvoice_27_tr_fixed/` | Gerçek | RedSprite'taki konuşmacı ayrımlı deneyin insan konuşması kaynağı |
+| `commonvoice_27_tr_fixed/` | Gerçek | Konuşmacı ayrımı kullanılan deneyin insan konuşması kaynağı |
 | `commonvoice_17_tr_fixed/` | Gerçek | Eski akışın insan konuşması kaynağı |
 | `FLEURS_TR/` | Gerçek | İnsan konuşması ve değerlendirme |
 | `MLAAD/` | Sentetik | TTS üreticileri arası çeşitlilik |
@@ -40,11 +41,8 @@ python scripts/download_commonvoice_tr.py \
 
 2026 Common Voice 27.0 Türkçe arşiviyle kullanılan final akış:
 
-RedSprite'ta bu akıştan üretilen manifest hazırdır:
-`turkish_speaker_disjoint_manifest_commonvoice27.jsonl`.
-Genel `turkish_manifest.jsonl` de RedSprite'taki kaynaklar üzerinden yeniden
-üretilmiştir. Aşağıdaki komutlar, Common Voice 27 ham arşivi
-ham veri kökündeki `commonvoice_27_tr_source/` altına alındığında dışa aktarımı tekrarlar.
+Aşağıdaki komutlar, Common Voice 27 ham arşivi etkin ham veri kökündeki
+`commonvoice_27_tr_source/` altına alındığında yerel manifesti üretir.
 
 ```bash
 python scripts/download_commonvoice_tr.py \

@@ -10,8 +10,8 @@ ve deney çıktısını Git’e eklemez.
 |---|---|---|
 | [`../setup-macos.sh`](../setup-macos.sh) | macOS Apple Silicon | Tek komutla macOS ortam kurulumu |
 | [`../setup-windows.ps1`](../setup-windows.ps1) | Windows 10/11 x64 | Tek komutla Windows ortam/veri kurulumu |
-| [`2209A_AASIST_kurulum_Python314.sh`](2209A_AASIST_kurulum_Python314.sh) | macOS | Ayrıntılı Python, bağımlılık ve ağırlık kurulumu |
-| [`TUBITAK_2209A_Windows_Tek_Script-2.ps1`](TUBITAK_2209A_Windows_Tek_Script-2.ps1) | Windows | Ayrıntılı kurulum ve veri seçenekleri |
+| [`install-macos.sh`](install-macos.sh) | macOS | Ayrıntılı Python, bağımlılık ve ağırlık kurulumu |
+| [`install-windows.ps1`](install-windows.ps1) | Windows | Ayrıntılı kurulum ve veri seçenekleri |
 | [`check_repository.py`](check_repository.py) | Tüm platformlar | Repo ve manifest kalite kontrolü |
 | [`validate_manifest.py`](validate_manifest.py) | Tüm platformlar | Split, speaker leakage ve sınıf dengesi kontrolü |
 
@@ -25,7 +25,7 @@ python3 scripts/check_repository.py
 |---|---|
 | [`create_turkish_manifest.py`](create_turkish_manifest.py) | Veri klasörlerinden Türkçe JSONL manifest üretir |
 | [`download_commonvoice_tr.py`](download_commonvoice_tr.py) | Common Voice TR kayıtlarını WAV olarak dışa aktarır |
-| [`mlaad_tr_dilimli_indir.py`](mlaad_tr_dilimli_indir.py) | MLAAD Türkçe klasörlerini sınırlı veya tam indirir |
+| [`download_mlaad_tr.py`](download_mlaad_tr.py) | MLAAD Türkçe klasörlerini sınırlı veya tam indirir |
 | [`create_phone_channel_manifest.py`](create_phone_channel_manifest.py) | 8 kHz/G.711 telefon kanalı simülasyonu üretir |
 | [`create_real_codec_manifest.py`](create_real_codec_manifest.py) | FFmpeg ile GSM/AMR-NB/Opus varyantı üretir |
 
@@ -80,9 +80,9 @@ Common Voice ve MLAAD örnekleri:
 ```bash
 python scripts/download_commonvoice_tr.py --limit 1000
 python scripts/download_commonvoice_tr.py --all
-python scripts/mlaad_tr_dilimli_indir.py --list
-python scripts/mlaad_tr_dilimli_indir.py --model bark --limit 20
-python scripts/mlaad_tr_dilimli_indir.py --all
+python scripts/download_mlaad_tr.py --list
+python scripts/download_mlaad_tr.py --model bark --limit 20
+python scripts/download_mlaad_tr.py --all
 ```
 
 Speaker-disjoint Common Voice için Mozilla Data Collective’den indirilen resmi

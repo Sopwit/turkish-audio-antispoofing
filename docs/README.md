@@ -4,8 +4,8 @@ Bu klasör kurulum komutlarının yerine geçmez; güncel çalıştırma akış�
 [README.md](../README.md) ve [scripts/README.md](../scripts/README.md)
 dosyalarındadır.
 
-RedSprite çalışma alanında başvuru ve raporlar `04-tubitak-2209a/`,
-literatür ve kaynak kataloğu `05-literatur/` altında tutulur.
+TÜBİTAK başvuru dosyaları ve kişisel çalışma arşivi yerel olarak saklanır.
+Yayımlanmış teknik belgeler ve protokoller bu dizindedir.
 
 ## Klasörler
 

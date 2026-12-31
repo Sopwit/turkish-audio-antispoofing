@@ -10,6 +10,8 @@ env/
 ENV/
 .env
 .env.*
+.netrc
+.pypirc
 .python-version
 *.egg-info/
 
@@ -52,7 +54,6 @@ dataset/**
 !dataset/**/
 !dataset/**/README.md
 !dataset/**/README.tr.md
-!dataset/readme.md
 dataset/**/data/
 dataset/**/audio/
 dataset/phone_channel_8k/
@@ -86,6 +87,9 @@ aasist-source/LA.zip
 *.mp3
 *.flac
 *.ogg
+*.opus
+*.m4a
+*.aac
 *.amr
 *.parquet
 *.jsonl
@@ -94,7 +98,10 @@ aasist-source/LA.zip
 *.docx
 *.xlsx
 *.zip
+*.tar
 *.tar.gz
+*.tgz
+*.7z
 *.safetensors
 *.onnx
 *.pfx

@@ -1,5 +1,14 @@
 {
   "workspace": {
+    "raw": "veri/ham",
+    "data": "veri/islenmis",
+    "manifests": "veri/manifestler",
+    "channels": "veri/islenmis/kanal-varyantlari",
+    "weights": "deneyler/model-agirliklari",
+    "runs": "deneyler/kosular",
+    "runtime": "kod/ortam"
+  },
+  "legacy_workspace": {
     "raw": "02-veri/ham",
     "data": "02-veri/islenmis",
     "manifests": "02-veri/manifestler",

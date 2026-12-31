@@ -27,7 +27,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '.')).Path
-$installer = Join-Path $PSScriptRoot 'scripts\TUBITAK_2209A_Windows_Tek_Script-2.ps1'
+$installer = Join-Path $PSScriptRoot 'scripts\install-windows.ps1'
 if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
     throw "Kurulum betiği bulunamadı: $installer"
 }

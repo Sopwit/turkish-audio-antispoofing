@@ -5,9 +5,21 @@
 1. Küçük ve tek bir amaca odaklanan değişiklikler yapın.
 2. Veri setleri, manifestler, model ağırlıkları, başvuru belgeleri, sanal
    ortamlar ve deney çıktıları çalışma alanında tutulur. Bunları commit dışı bırakın.
+   Kişisel bilgi, erişim anahtarı ve başvuru belgesi eklemeyin. Örneklerde bağıl
+   yollar ve anonim veya sentetik test girdileri kullanın.
 3. Veri setlerinin lisans ve atıf koşullarını koruyun.
 4. Güncel kullanım ve komut değişikliklerini kök `README.md` ile ilgili
    alt README dosyalarında birlikte güncelleyin.
+
+## Dosya adları
+
+Python modülleri ve komutlar için `snake_case.py`, kabuk ve PowerShell
+betikleri için `kebab-case.sh` ve `kebab-case.ps1` kullanın. Belgelerde
+standart `README.md` ve `CONTRIBUTING.md` adlarını koruyun. Tarihli
+geliştirme kayıtlarını `YYYY-AA-GG-kisa-konu.md` biçiminde adlandırın.
+Üçüncü taraf kaynakların adlarını ve deney protokolündeki dosya kimliklerini
+koruyun. Dosya adını değiştirirken çağıran betikleri ve rehber bağlantılarını
+birlikte güncelleyin.
 
 ## Kontroller
 

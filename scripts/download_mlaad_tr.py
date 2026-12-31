@@ -2,10 +2,10 @@
 """Download only Turkish MLAAD folders without enumerating the entire repository.
 
 Usage:
-  python mlaad_tr_dilimli_indir.py --list
-  python mlaad_tr_dilimli_indir.py --model bark --limit 20
-  python mlaad_tr_dilimli_indir.py --model bark --all
-  python mlaad_tr_dilimli_indir.py --all
+  python download_mlaad_tr.py --list
+  python download_mlaad_tr.py --model bark --limit 20
+  python download_mlaad_tr.py --model bark --all
+  python download_mlaad_tr.py --all
 """
 
 import argparse

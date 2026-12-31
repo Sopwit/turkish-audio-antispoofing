@@ -18,13 +18,25 @@ cd turkce-ses-sahteciligi-tespiti
 
 Kurulum ve eğitim komutlarını depo kökünden çalıştırın.
 
-RedSprite çalışma alanında bu depo `01-kod/turkce-ses-sahteciligi-tespiti/`
-altındadır. Yerel veri, ağırlık ve koşu konumları
-[`project-layout.json`](project-layout.json) ile çözümlenir. Diskin proje
-kökündeki `README.md` başvuru ve literatür klasörlerini gösterir. Tek başına
-klonlanan depoda betikler `dataset/` ve `experiments/turkish/` yollarını kullanır.
+### Veri indirmeden temel kontroller
 
-### 1. Ortamı kurun
+Python 3.11 veya daha yeni bir sürümle temiz klonun yapısını ve bağımlılıksız
+testlerini kontrol edin.
+
+```bash
+python3 scripts/check_repository.py
+python3 -m unittest discover -s tests
+```
+
+FFmpeg veya model bağımlılıkları kurulu değilse ilgili testler atlanır.
+GitHub Actions ayrıca FFmpeg ve CPU model ortamıyla uçtan uca testleri çalıştırır.
+
+### 1. Deney ortamını kurun
+
+Yerel veri ve koşu yollarını [`project-layout.json`](project-layout.json)
+tanımlar. Tek başına klonlanan depoda veriler `dataset/`, deney çıktıları
+`experiments/turkish/` altındadır. Yerel veri, ağırlık, deney çıktıları ve
+başvuru belgeleri Git üzerinden dağıtılmaz.
 
 macOS Apple Silicon:
 
@@ -157,9 +169,9 @@ python scripts/download_commonvoice_tr.py --all
 MLAAD Türkçe örneklemi:
 
 ```bash
-python scripts/mlaad_tr_dilimli_indir.py --list
-python scripts/mlaad_tr_dilimli_indir.py --model bark --limit 20
-python scripts/mlaad_tr_dilimli_indir.py --all
+python scripts/download_mlaad_tr.py --list
+python scripts/download_mlaad_tr.py --model bark --limit 20
+python scripts/download_mlaad_tr.py --all
 ```
 
 XLS-R ince ayarı:
@@ -197,9 +209,8 @@ kontrol edin.
 Model kodunun ve üçüncü taraf bileşenlerin koşulları [LICENSE](LICENSE),
 [NOTICE](NOTICE) ve [AASIST bildiriminde](aasist-source/NOTICE) yer alır.
 Eski ASVspoof akışındaki t-DCF uygulamasının lisansı CC BY-NC-SA 4.0'dır.
-Ses dosyaları, manifestler, model ağırlıkları ve başvuru evrakları RedSprite
-çalışma alanında tutulur. Her veri ve ağırlık kaynağı için sağlayıcının
-koşulları geçerlidir.
+Ses dosyaları, manifestler ve model ağırlıkları yerel çalışma alanında
+tutulur. Her veri ve ağırlık kaynağı için sağlayıcının koşulları geçerlidir.
 
 ## Model ve veri sınırları
 
@@ -225,7 +236,7 @@ kontrol eder. CI da aynı kontrolleri çalıştırır.
 ## Belgeler
 
 - [Script kataloğu](scripts/README.md)
-- [Veri setleri](dataset/readme.md)
+- [Veri setleri](dataset/README.md)
 - [Deney çıktıları](experiments/README.md)
 - [Proje belgeleri](docs/README.md)
 - [Katkı rehberi](CONTRIBUTING.md)

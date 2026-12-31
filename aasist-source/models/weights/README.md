@@ -12,5 +12,5 @@ RawNet2 ve RawGAT-ST için Türkçe hazır ağırlık bulunmadığından bu klas
 otomatik ağırlık indirilmez. Türkçe eğitim çıktıları `python scripts/project_paths.py runs` ile gösterilen dizinde
 oluşturulur.
 
-RedSprite çalışma alanında başlangıç ağırlıkları `03-deneyler/model-agirliklari/`
+Ayrılmış yerel çalışma alanında başlangıç ağırlıkları `deneyler/model-agirliklari/`
 altındadır. Etkin klasörü `python scripts/project_paths.py weights` gösterir.

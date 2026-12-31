@@ -19,7 +19,7 @@ class ProjectWorkflowTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.workspace = Path(temporary.name).resolve()
-        self.repo = self.workspace / "01-kod" / "detector"
+        self.repo = self.workspace / "kod" / "detector"
         scripts = self.repo / "scripts"
         scripts.mkdir(parents=True)
         shutil.copyfile(ROOT / "project-layout.json", self.repo / "project-layout.json")
@@ -37,14 +37,20 @@ class ProjectWorkflowTest(unittest.TestCase):
 
     def test_workspace_and_standalone_paths(self):
         paths = {
-            "data": "02-veri/islenmis",
-            "manifests": "02-veri/manifestler",
-            "weights": "03-deneyler/model-agirliklari",
-            "runs": "03-deneyler/kosular",
+            "data": "veri/islenmis",
+            "manifests": "veri/manifestler",
+            "weights": "deneyler/model-agirliklari",
+            "runs": "deneyler/kosular",
         }
         for key, directory in paths.items():
             result = self.run_cli("project_paths", key)
             self.assertEqual(Path(result.stdout.strip()), self.workspace / directory)
+        legacy = self.workspace / "01-kod" / "detector"
+        legacy.parent.mkdir()
+        self.repo.rename(legacy)
+        self.repo = legacy
+        result = self.run_cli("project_paths", "data")
+        self.assertEqual(Path(result.stdout.strip()), self.workspace / "02-veri/islenmis")
         standalone = self.workspace / "standalone"
         self.repo.rename(standalone)
         self.repo = standalone
@@ -57,11 +63,11 @@ class ProjectWorkflowTest(unittest.TestCase):
         path.write_bytes(contents)
         self.run_cli("run_turkish_pipeline", "--manifest", str(path), "--prepare-only")
         self.assertEqual(path.read_bytes(), contents)
-        self.assertFalse((self.workspace / "03-deneyler").exists())
+        self.assertFalse((self.workspace / "deneyler").exists())
 
     @unittest.skipUnless(hasattr(tarfile, "data_filter"), "requires a maintained Python tarfile")
     def test_manifest_generation_extracts_source_and_skips_channel_outputs(self):
-        data = self.workspace / "02-veri" / "islenmis"
+        data = self.workspace / "veri" / "islenmis"
         for source in ("commonvoice_27_tr_fixed", "MLAAD"):
             for split in ("train", "dev", "test"):
                 parent = data / source / split
@@ -78,7 +84,7 @@ class ProjectWorkflowTest(unittest.TestCase):
             member.size = len(contents)
             archive.addfile(member, BytesIO(contents))
         self.run_cli("create_turkish_manifest", "--extract-archives")
-        output = self.workspace / "02-veri" / "manifestler" / "turkish_manifest.jsonl"
+        output = self.workspace / "veri" / "manifestler" / "turkish_manifest.jsonl"
         rows = [json.loads(line) for line in output.read_text().splitlines()]
         self.assertEqual(len(rows), 7)
         self.assertTrue(all((output.parent / row["path"]).is_file() for row in rows))

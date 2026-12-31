@@ -17,8 +17,8 @@ REQUIRED_FILES = (
     "project-layout.json",
     "setup-macos.sh",
     "setup-windows.ps1",
-    "scripts/2209A_AASIST_kurulum_Python314.sh",
-    "scripts/TUBITAK_2209A_Windows_Tek_Script-2.ps1",
+    "scripts/install-macos.sh",
+    "scripts/install-windows.ps1",
     "scripts/run_turkish_pipeline.py",
     "scripts/train_turkish.py",
     "scripts/validate_manifest.py",
@@ -50,6 +50,20 @@ def check_paths() -> None:
     for relative in REQUIRED_DIRECTORIES:
         if not (ROOT / relative).is_dir():
             fail(f"Gerekli klasör eksik: {relative}")
+
+
+def check_tracked_files() -> None:
+    if not (ROOT / ".git").exists():
+        return
+    result = subprocess.run(
+        ["git", "ls-files", "--cached", "--ignored", "--exclude-from=.gitignore", "-z"],
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+    )
+    if result.stdout:
+        paths = result.stdout.decode("utf-8", errors="replace").rstrip("\0").split("\0")
+        fail("Yayımlama dışı Git dosyaları: " + ", ".join(sorted(paths)))
 
 
 def check_manifests() -> None:
@@ -84,6 +98,7 @@ def check_python_compile() -> None:
 
 def main() -> int:
     check_paths()
+    check_tracked_files()
     check_manifests()
     check_python_compile()
     print("Repo kontrolü başarılı.")

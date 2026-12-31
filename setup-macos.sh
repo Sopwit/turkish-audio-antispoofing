@@ -7,7 +7,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-INSTALLER="$SCRIPT_DIR/scripts/2209A_AASIST_kurulum_Python314.sh"
+INSTALLER="$SCRIPT_DIR/scripts/install-macos.sh"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "HATA: Bu betik yalnızca macOS üzerinde çalışır." >&2
