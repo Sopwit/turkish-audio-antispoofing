@@ -33,6 +33,8 @@ def paired_rows(path, clean, expected_channel):
     rows = {}
     with path.open(encoding="utf-8") as handle:
         for line in handle:
+            if not line.strip():
+                continue
             row = json.loads(line)
             key = row.get("clip_id")
             if row.get("split") != "test" or key in rows or row.get("channel") != expected_channel:
@@ -103,11 +105,24 @@ def choose_threshold(labels, scores):
 
 def load_lock(path, fingerprint):
     lock = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(lock, dict):
+        raise ValueError("Threshold lock must be a JSON object")
     if any(lock.get(key) != value for key, value in fingerprint.items()):
         raise ValueError("Threshold lock does not match the model, config or arm")
     threshold = lock.get("threshold")
     if type(threshold) not in (int, float) or not isfinite(threshold) or not 0 <= threshold <= 1:
         raise ValueError("Invalid genuine-score threshold lock")
+    required = ("dev_membership_hashes", "threshold_selected_on", "dev_records")
+    missing = [key for key in required if key not in lock]
+    if missing:
+        raise ValueError(f"Threshold lock missing required keys: {', '.join(missing)}")
+    hashes = lock["dev_membership_hashes"]
+    if not isinstance(hashes, list) or not hashes or not all(isinstance(h, str) and h for h in hashes):
+        raise ValueError("Threshold lock requires non-empty dev_membership_hashes")
+    if not isinstance(lock["threshold_selected_on"], str) or not lock["threshold_selected_on"].strip():
+        raise ValueError("Threshold lock requires a non-empty threshold_selected_on description")
+    if type(lock["dev_records"]) is not int or lock["dev_records"] < 1:
+        raise ValueError("Threshold lock requires a positive integer dev_records")
     return lock
 
 
@@ -143,7 +158,10 @@ def main():
         if args.arm == "M0":
             verify_initial_weights(args.weights, protocol)
         if args.arm in ("M1", "M2"):
-            run = json.loads((args.weights.parent / "metrics.json").read_text(encoding="utf-8"))
+            metrics_path = args.weights.parent / "metrics.json"
+            if not metrics_path.is_file():
+                parser.error(f"Named arm {args.arm} requires metrics.json beside --weights: {metrics_path}")
+            run = json.loads(metrics_path.read_text(encoding="utf-8"))
             arm = protocol["arms"][args.arm]
             if (run.get("arm") != args.arm or run.get("experiment") != protocol["version"]
                     or run.get("checkpoint_sha256") != sha256(args.weights)
@@ -225,6 +243,8 @@ def main():
         external = []
         with path.open(encoding="utf-8") as handle:
             for line in handle:
+                if not line.strip():
+                    continue
                 row = json.loads(line)
                 if row.get("split") != "test" or row.get("label") != 1:
                     raise ValueError(f"External genuine manifest contains non-test or synthetic data: {path}")
@@ -237,8 +257,10 @@ def main():
         scores = score(model, external, samples, args.batch_size, device)
         by_speaker = defaultdict(list)
         for row, probability in zip(external, scores, strict=True):
-            if row.get("speaker_id"):
-                by_speaker[row["speaker_id"]].append(probability < threshold)
+            source = (row.get("speaker_roles") or {}).get("source") or {}
+            speaker = row.get("speaker_id") or source.get("id")
+            if speaker:
+                by_speaker[speaker].append(probability < threshold)
         output["external_real"][path.name] = {
             "records": len(external), "manifest_sha256": sha256(path),
             "false_alarm_on_real": float(np.mean(np.asarray(scores) < threshold)),

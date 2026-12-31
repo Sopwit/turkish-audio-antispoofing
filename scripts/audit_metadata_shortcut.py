@@ -32,6 +32,9 @@ def evaluate(train, tests):
     from sklearn.tree import DecisionTreeClassifier
 
     train_rows, train_x = train
+    train_labels = [row["label"] for row in train_rows]
+    if set(train_labels) != {0, 1}:
+        raise ValueError("train requires both classes")
     suites = {
         "source_only": ("source",),
         "duration_only": ("duration_s",),
@@ -42,7 +45,7 @@ def evaluate(train, tests):
     for suite, fields in suites.items():
         select = lambda items: [{field: item[field] for field in fields} for item in items]
         model = make_pipeline(DictVectorizer(sparse=False), DecisionTreeClassifier(max_depth=3, random_state=2209))
-        model.fit(select(train_x), [row["label"] for row in train_rows])
+        model.fit(select(train_x), train_labels)
         for name, (records, features) in tests.items():
             labels = [row["label"] for row in records]
             if set(labels) != {0, 1}:
@@ -88,6 +91,7 @@ def main():
         "balanced_accuracy": evaluate(train, tests),
         "metadata_by_condition": {name: describe(*cohort) for name, cohort in {"train": train, **tests}.items()},
     }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, indent=2)
         handle.write("\n")

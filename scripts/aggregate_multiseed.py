@@ -52,8 +52,19 @@ def aggregate_runs(input_paths: list[Path], section: str = "test") -> dict[str, 
         raise ValueError("Provide at least one metrics JSON file")
     collected: dict[str, dict[str, list[float]]] = {}
     sources: list[dict[str, str]] = []
+    seen_paths: set[Path] = set()
+    seen_seeds: set[int] = set()
     for path in input_paths:
+        resolved = path.expanduser().resolve()
+        if resolved in seen_paths:
+            raise ValueError(f"Duplicate input metrics path: {path}")
+        seen_paths.add(resolved)
         payload = json.loads(path.read_text(encoding="utf-8"))
+        seed_val = payload.get("seed")
+        if seed_val is not None:
+            if seed_val in seen_seeds:
+                raise ValueError(f"Duplicate seed {seed_val!r} in {path}")
+            seen_seeds.add(seed_val)
         sources.append({"path": portable_path(path), "sha256": sha256_file(path)})
         block = payload.get(section)
         if not isinstance(block, dict):
@@ -63,8 +74,18 @@ def aggregate_runs(input_paths: list[Path], section: str = "test") -> dict[str, 
                 continue
             bucket = collected.setdefault(condition, {})
             for key, value in metrics.items():
-                if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    if not math.isfinite(value):
+                        raise ValueError(f"Non-finite metric {condition}.{key}={value!r} in {path}")
                     bucket.setdefault(key, []).append(float(value))
+    expected_count = len(input_paths)
+    for condition, metrics in sorted(collected.items()):
+        for key, vals in sorted(metrics.items()):
+            if len(vals) != expected_count:
+                raise ValueError(
+                    f"Metric {condition}.{key} present in {len(vals)}/{expected_count} inputs; "
+                    "all seeds must report finite values for every aggregated metric"
+                )
     summary = {
         condition: {key: summarize_values(vals) for key, vals in sorted(metrics.items())}
         for condition, metrics in sorted(collected.items())

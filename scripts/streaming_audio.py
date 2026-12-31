@@ -15,6 +15,8 @@ FRAME_SAMPLES = 320
 
 def voiced_energy(frame):
     """Simple energy gate baseline, replaceable by a validated VAD callback."""
+    if not frame:
+        return 0.0
     return sum(sample * sample for sample in frame) / len(frame) >= 1e-5
 
 

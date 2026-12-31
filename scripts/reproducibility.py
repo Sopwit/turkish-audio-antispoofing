@@ -6,12 +6,14 @@ import gzip
 import hashlib
 import importlib.metadata
 import json
+import os
+import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Iterable
 
-from project_paths import ROOT
+from project_paths import BASE, ROOT, SEPARATED
 
 DEFAULT_PACKAGES = (
     "torch",
@@ -39,7 +41,11 @@ def portable_path(path: Path, base_dirs: Iterable[Path] | None = None) -> str:
     in run metadata.
     """
     resolved = path.expanduser().resolve()
-    candidates = list(base_dirs) if base_dirs is not None else [ROOT, ROOT.parent.parent]
+    candidates = (
+        list(base_dirs)
+        if base_dirs is not None
+        else ([ROOT, BASE] if SEPARATED else [ROOT])
+    )
     for base in candidates:
         try:
             return resolved.relative_to(base.resolve()).as_posix()
@@ -92,6 +98,42 @@ def package_versions(names: Iterable[str] = DEFAULT_PACKAGES) -> dict[str, str]:
     return versions
 
 
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[/\\]")
+
+
+def _is_abs_path(value: str) -> bool:
+    return value.startswith(("/", "\\")) or bool(_WINDOWS_DRIVE_RE.match(value))
+
+
+def _sanitize_path_arg(value: str) -> str:
+    if _WINDOWS_DRIVE_RE.match(value) or value.startswith("\\\\"):
+        if os.name == "nt":
+            return portable_path(Path(value))
+        return PureWindowsPath(value).name or "."
+    if value.startswith("\\"):
+        if os.name == "nt":
+            return portable_path(Path(value))
+        return PureWindowsPath(value).name or "."
+    return portable_path(Path(value))
+
+
+def sanitize_command(command: Iterable[str]) -> list[str]:
+    """Strip absolute POSIX/Windows paths (including ``--flag=/path``) from CLI args."""
+    sanitized: list[str] = []
+    for part in command:
+        if part.startswith("-") and "=" in part:
+            flag, value = part.split("=", 1)
+            if _is_abs_path(value):
+                sanitized.append(f"{flag}={_sanitize_path_arg(value)}")
+            else:
+                sanitized.append(part)
+        elif _is_abs_path(part):
+            sanitized.append(_sanitize_path_arg(part))
+        else:
+            sanitized.append(part)
+    return sanitized
+
+
 def build_run_summary(
     *,
     config_path: Path,
@@ -114,10 +156,7 @@ def build_run_summary(
             "path": checkpoint_path.name,
             "sha256": sha256_file(checkpoint_path),
         }
-    safe_command = [
-        portable_path(Path(part)) if part.startswith(("/", "\\")) else part
-        for part in command
-    ]
+    safe_command = sanitize_command(command)
     summary: dict[str, object] = {
         "schema_version": 1,
         "git": git_commit_info(),

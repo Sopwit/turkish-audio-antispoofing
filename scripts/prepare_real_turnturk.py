@@ -39,15 +39,26 @@ def main():
     for table in sorted(args.source.glob("rec*/*__text.csv")):
         if table.name.startswith("."):
             continue
-        channels = {
-            path.stem.rsplit("_", 1)[1]: path
-            for path in table.parent.glob("*.webm") if not path.name.startswith(".")
-        }
+        channels = {}
+        for path in sorted(table.parent.glob("*.webm")):
+            if path.name.startswith("."):
+                continue
+            if "_" not in path.stem:
+                raise ValueError(
+                    f"Expected '<session>_<speaker>.webm' filename with '_' separator: {path}"
+                )
+            channel_speaker = path.stem.rsplit("_", 1)[1]
+            channels[channel_speaker] = path
         with table.open(encoding="utf-8-sig", newline="") as handle:
-            for row in csv.DictReader(handle):
+            for row_num, row in enumerate(csv.DictReader(handle), start=2):
                 start, end = seconds(row["start_time"]), seconds(row["end_time"])
                 speaker = row["speaker"]
                 if 2.5 <= end - start < 8 and row["text"].strip():
+                    if speaker not in channels:
+                        raise ValueError(
+                            f"Speaker {speaker!r} at {table}:{row_num} has no matching .webm channel "
+                            f"(available: {sorted(channels)})"
+                        )
                     candidates[speaker].append((channels[speaker], start, end))
     if not candidates:
         parser.error(f"No eligible transcript segments in {args.source}")

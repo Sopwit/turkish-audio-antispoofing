@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 
 from aasist_protocol import sha256
+from project_paths import stored_audio_path
+from reproducibility import portable_path
 from validate_manifest import ROLES, manifest_rows, speaker_audit
 
 FLEURS = "FLEURS_TR"
@@ -21,7 +23,7 @@ def absolute_audio(row, manifest):
 
 def version_row(row, path, directory, common_voice):
     result = {key: value for key, value in row.items() if key != "speaker_id"}
-    result.update(path=os.path.relpath(path, directory), schema_version=2)
+    result.update(path=stored_audio_path(path, directory / "manifest.jsonl"), schema_version=2)
     result.setdefault("clip_id", hashlib.sha256(row["path"].replace(chr(92), "/").encode()).hexdigest())
     result["scenario"] = "real" if row["label"] == 1 else "tts_unverified"
     result["speaker_roles"] = dict.fromkeys(ROLES)
@@ -96,7 +98,10 @@ def create_protocol(inventory, development, common_voice_path, external, output_
         raise ValueError("Verified person identity crosses train/dev")
     report = {
         "schema_version": 2,
-        "inputs_sha256": {str(path): sha256(path) for path in (inventory, development, common_voice_path, external)},
+        "inputs_sha256": {
+            portable_path(path): sha256(path)
+            for path in (inventory, development, common_voice_path, external)
+        },
         "inventory_by_status": dict(Counter(row["split"] for row in catalog.values())),
         "legacy_dev_fleurs_overlap_by_path": sum(catalog[path]["legacy_split"] == "dev" for path in held),
         "external_fleurs_records": len(held),

@@ -17,7 +17,10 @@ REAL_NAMES = {
     "fleurs_tr",
     "commonvoice_17_tr_fixed",
     "commonvoice_27_tr_fixed",
+    "commonvoice_28_tr_fixed",
+    "commonvoice_28_tr_full",
     "commonvoice",
+    "real-turnturk",
 }
 
 
@@ -207,15 +210,16 @@ def main() -> int:
         if not metadata_path.is_file():
             continue
         for line in metadata_path.read_text(encoding="utf-8").splitlines():
-            if line:
+            if line.strip():
                 item = json.loads(line)
                 metadata_by_path[str(audio_path(item["path"], metadata_path).resolve())] = item
     records = []
     seen_paths = set()
     for audio in sorted(args.root.rglob("*.wav")):
-        if any(part.startswith(".") for part in audio.parts):
+        rel_parts = audio.relative_to(args.root).parts
+        if any(part.startswith(".") for part in rel_parts):
             continue
-        folder = audio.relative_to(args.root).parts[0]
+        folder = rel_parts[0]
         if folder in {"kanal-varyantlari", "harici-test", "phone_channel_8k"} or folder.startswith(("real_codec_", "phone_channel_8k-")):
             continue
         source, label = source_and_label(audio)
@@ -267,29 +271,23 @@ def main() -> int:
                     "for each label"
                 )
             ordered = sorted(label_groups, key=lambda items: items[0]["speaker_id"])
-            assignments = {}
-            for index, items in enumerate(ordered):
-                if index == 0:
-                    split = "train"
-                elif index == 1:
-                    split = "dev"
-                elif index == 2:
-                    split = "test"
-                else:
-                    split = "train"
-                assignments[id(items)] = split
+            assignments = {
+                id(ordered[0]): "train",
+                id(ordered[1]): "dev",
+                id(ordered[2]): "test",
+            }
+            split_sizes = {
+                "train": len(ordered[0]),
+                "dev": len(ordered[1]),
+                "test": len(ordered[2]),
+            }
             for items in ordered[3:]:
-                assignments[id(items)] = min(
+                chosen = min(
                     ("train", "dev", "test"),
-                    key=lambda split: (
-                        sum(
-                            len(group)
-                            for group in ordered
-                            if assignments.get(id(group)) == split
-                        ),
-                        split,
-                    ),
+                    key=lambda split: (split_sizes[split], split),
                 )
+                assignments[id(items)] = chosen
+                split_sizes[chosen] += len(items)
             for items in ordered:
                 split = assignments[id(items)]
                 for record in items:

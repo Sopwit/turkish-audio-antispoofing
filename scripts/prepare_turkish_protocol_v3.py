@@ -33,6 +33,7 @@ import soundfile as sf
 from scipy.signal import resample_poly
 
 from aasist_protocol import sha256
+from project_paths import stored_audio_path
 from validate_manifest import ROLES, manifest_rows, speaker_audit
 
 TARGET_SR = 16000
@@ -91,6 +92,8 @@ def parse_timestamp(ts):
 def normalize_audio(samples, sr):
     """Convert to mono float32, resample to 16 kHz, RMS-normalize with peak cap."""
     data = np.asarray(samples, dtype=np.float32)
+    if data.size == 0:
+        raise ValueError("Cannot normalize empty audio array")
     if data.ndim > 1:
         data = data.mean(axis=1)
     if sr != TARGET_SR:
@@ -275,7 +278,7 @@ def collect_synthetic_tts_parquet(parquet_dir, per_speaker_limit=150, seed=2209)
     by_bin = defaultdict(list)
     speaker_counts = Counter()
 
-    shards = sorted(parquet_dir.glob("train-*.parquet"))
+    shards = sorted(parquet_dir.rglob("train-*.parquet"))
     if not shards:
         return by_bin
 
@@ -442,6 +445,11 @@ def materialize_audio(records, audio_dir, manifest_dir):
             i0 = max(0, round(rec["start_s"] * TARGET_SR))
             i1 = min(len(pcm), round(rec["end_s"] * TARGET_SR))
             samples = pcm[i0:i1]
+            if len(samples) == 0:
+                raise ValueError(
+                    f"Empty webm segment extracted from {rec['source_path']} "
+                    f"({rec['start_s']:.3f}s..{rec['end_s']:.3f}s, decoded_samples={len(pcm)})"
+                )
             sr = TARGET_SR
         else:
             raise ValueError(f"Unknown record kind: {rec['kind']}")
@@ -452,7 +460,7 @@ def materialize_audio(records, audio_dir, manifest_dir):
 
         row = {
             "schema_version": 3,
-            "path": os.path.relpath(out_wav, manifest_dir),
+            "path": stored_audio_path(out_wav, manifest_dir / "turkish_protocol_v3.jsonl"),
             "clip_id": clip_id,
             "split": rec["split"],
             "label": rec["label"],
@@ -518,6 +526,14 @@ def main():
         )
         selected.extend(chosen)
         print(f"Selected {sp}: {len(chosen)} clips (real={sum(r['label']==1 for r in chosen)}, fake={sum(r['label']==0 for r in chosen)})")
+
+    for sp in ("train", "dev", "test"):
+        sp_labels = {r["label"] for r in selected if r["split"] == sp}
+        if sp_labels != {0, 1}:
+            raise SystemExit(
+                f"Sanity check failed: split {sp!r} must be non-empty and contain both classes "
+                f"{{0, 1}}, found {sorted(sp_labels)}"
+            )
 
     print("Materializing unified 16 kHz mono PCM_16 RMS-normalized WAVs...")
     audio_dir.mkdir(parents=True, exist_ok=False)

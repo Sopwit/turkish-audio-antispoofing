@@ -31,20 +31,34 @@ def read_audio(path: Path) -> tuple[np.ndarray, int]:
 
 
 def export_official_archive(args: argparse.Namespace) -> int:
+    if not args.all and args.limit <= 0:
+        raise SystemExit("--limit must be a positive integer")
     source = args.source_dir.resolve()
     source_name = args.output.name
     clips = source / "clips"
     if not clips.is_dir():
         raise SystemExit(f"Common Voice clips klasörü bulunamadı: {clips}")
+    clips_resolved = clips.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
     rows = []
     provenance = []
-    split_files = {
-        "train": source / "train.tsv",
-        "validation": source / "dev.tsv",
-        "test": source / "test.tsv",
+    available_splits = {
+        "train": ("train", source / "train.tsv"),
+        "validation": ("validation", source / "dev.tsv"),
+        "dev": ("validation", source / "dev.tsv"),
+        "test": ("test", source / "test.tsv"),
     }
-    for split, metadata_path in split_files.items():
+    requested_splits = getattr(args, "splits", None) or ["train", "validation", "test"]
+    split_files: list[tuple[str, Path]] = []
+    seen_splits: set[str] = set()
+    for requested in requested_splits:
+        if requested not in available_splits:
+            raise SystemExit(f"Desteklenmeyen Common Voice split değeri: {requested}")
+        canonical_split, metadata_path = available_splits[requested]
+        if canonical_split not in seen_splits:
+            seen_splits.add(canonical_split)
+            split_files.append((canonical_split, metadata_path))
+    for split, metadata_path in split_files:
         if not metadata_path.is_file():
             raise SystemExit(f"Common Voice metadata dosyası bulunamadı: {metadata_path}")
         before = len(rows)
@@ -53,11 +67,19 @@ def export_official_archive(args: argparse.Namespace) -> int:
             for index, item in enumerate(metadata):
                 if not args.all and index >= args.limit:
                     break
-                filename = item.get("path", "")
-                speaker_id = item.get("client_id", "").strip()
+                raw_filename = item.get("path")
+                filename = raw_filename.strip() if isinstance(raw_filename, str) else ""
+                if not filename:
+                    raise SystemExit(f"path eksik: {metadata_path}:{index + 2}")
+                rel_clip = Path(filename)
+                if rel_clip.is_absolute() or ".." in rel_clip.parts:
+                    raise SystemExit(f"Geçersiz Common Voice ses yolu: {filename} ({metadata_path}:{index + 2})")
+                speaker_id = (item.get("client_id") or "").strip()
                 if args.require_speaker_id and not speaker_id:
                     raise SystemExit(f"client_id eksik: {metadata_path}:{index + 2}")
-                source_audio = clips / filename
+                source_audio = (clips_resolved / rel_clip).resolve()
+                if not source_audio.is_relative_to(clips_resolved):
+                    raise SystemExit(f"Common Voice clips dizini dışına çıkan yol reddedildi: {filename}")
                 if not source_audio.is_file():
                     raise SystemExit(f"Common Voice ses dosyası bulunamadı: {source_audio}")
                 target = args.output / split / f"{index:08d}.wav"
@@ -120,6 +142,8 @@ def main() -> int:
         help="Fail if Common Voice metadata has no client_id",
     )
     args = parser.parse_args()
+    if args.limit is not None and args.limit <= 0:
+        parser.error("--limit must be a positive integer")
     if args.manifest is None:
         parent = PATHS["manifests"] if args.output.parent.resolve() == PATHS["data"] else args.output.parent
         args.manifest = parent / "commonvoice_tr_manifest.jsonl"
@@ -152,6 +176,8 @@ def main() -> int:
                 samples, rate = sf.read(io.BytesIO(audio["bytes"]), dtype="float32")
             else:
                 samples, rate = read_audio(Path(audio["path"]))
+            if samples.ndim > 1:
+                samples = np.mean(samples, axis=1)
             sf.write(target, samples, rate, subtype="PCM_16")
             speaker_id = item.get("client_id")
             row = {"path": stored_audio_path(target, args.manifest), "split": split, "label": 1,

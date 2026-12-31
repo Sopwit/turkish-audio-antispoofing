@@ -26,6 +26,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from aasist_protocol import sha256
+from project_paths import stored_audio_path
 from prepare_turkish_protocol_v3 import (
     BIN_WIDTH,
     FAMILY_SPLIT,
@@ -205,6 +206,11 @@ def materialize_v4_audio(records, audio_dir, manifest_dir):
             i0 = max(0, round(rec["start_s"] * TARGET_SR))
             i1 = min(len(pcm), round(rec["end_s"] * TARGET_SR))
             samples = pcm[i0:i1]
+            if len(samples) == 0:
+                raise ValueError(
+                    f"Empty webm segment extracted from {rec['source_path']} "
+                    f"({rec['start_s']:.3f}s..{rec['end_s']:.3f}s, decoded_samples={len(pcm)})"
+                )
             sr = TARGET_SR
         else:
             raise ValueError(f"Unknown record kind: {rec['kind']}")
@@ -215,7 +221,7 @@ def materialize_v4_audio(records, audio_dir, manifest_dir):
 
         row = {
             "schema_version": 4,
-            "path": os.path.relpath(out_wav, manifest_dir),
+            "path": stored_audio_path(out_wav, manifest_dir / "turkish_protocol_v4.jsonl"),
             "clip_id": clip_id,
             "split": rec["split"],
             "label": rec["label"],
@@ -293,6 +299,14 @@ def main():
             f"(real={sum(r['label'] == 1 for r in chosen)}, "
             f"fake={sum(r['label'] == 0 for r in chosen)})"
         )
+
+    for sp in ("train", "dev", "test"):
+        sp_labels = {r["label"] for r in selected if r["split"] == sp}
+        if sp_labels != {0, 1}:
+            raise SystemExit(
+                f"Sanity check failed: split {sp!r} must be non-empty and contain both classes "
+                f"{{0, 1}}, found {sorted(sp_labels)}"
+            )
 
     print("Materializing unified 16 kHz mono PCM_16 RMS-normalized WAVs...")
     audio_dir.mkdir(parents=True, exist_ok=False)

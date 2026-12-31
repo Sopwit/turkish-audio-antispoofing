@@ -254,6 +254,13 @@ def main() -> int:
             best_score = selection_score
             checkpoint_steps = steps
             torch.save(model.state_dict(), args.output / "best.pth")
+    checkpoint_path = args.output / "best.pth"
+    if not checkpoint_path.is_file():
+        raise RuntimeError(
+            f"No checkpoint was saved to {checkpoint_path} "
+            f"(selection_metric={args.selection_metric}, epochs={epochs}); "
+            "validation scores may all be NaN or step budget was not reached"
+        )
     (args.output / "metrics.json").write_text(json.dumps({
         "config": portable_path(args.config),
         "manifest": portable_path(args.manifest),
@@ -262,11 +269,12 @@ def main() -> int:
         "epochs": epochs,
         "seed": args.seed,
         "selection_metric": args.selection_metric,
+        "checkpoint_selection": "fixed_step" if arm else "best_dev",
         "batch_size": batch_size,
         "best_dev_accuracy": best_accuracy,
         "optimizer_steps": steps,
         "checkpoint_optimizer_steps": checkpoint_steps,
-        "checkpoint_sha256": sha256(args.output / "best.pth"),
+        "checkpoint_sha256": sha256(checkpoint_path),
         "experiment": protocol["version"] if protocol else None,
         "arm": args.arm,
         "initial_checkpoint_sha256": sha256(args.weights) if args.weights else None,
