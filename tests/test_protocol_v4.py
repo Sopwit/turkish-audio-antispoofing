@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import tempfile
@@ -13,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from aasist_protocol import require_clean_development  # noqa: E402
-from prepare_turkish_protocol_v4 import collect_cv28_candidates  # noqa: E402
+
+DEPENDENCIES = ("numpy", "soundfile", "scipy")
+HAS_AUDIO_DEPS = all(importlib.util.find_spec(name) for name in DEPENDENCIES)
 
 
 def write_wav(path: Path, seconds: float = 3.0, sr: int = 16000) -> None:
@@ -33,7 +36,10 @@ class ProtocolV4Tests(unittest.TestCase):
         ]
         require_clean_development(rows)
 
+    @unittest.skipUnless(HAS_AUDIO_DEPS, "requires numpy, soundfile, and scipy")
     def test_collect_cv28_candidates_excludes_cross_split_speakers(self) -> None:
+        from prepare_turkish_protocol_v4 import collect_cv28_candidates
+
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             wav_train_ok = base / "wav" / "train_ok.wav"

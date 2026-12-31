@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -13,6 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 
+DEPENDENCIES = ("numpy", "soundfile", "scipy", "sklearn")
+HAS_AUDIT_DEPS = all(importlib.util.find_spec(name) for name in DEPENDENCIES)
+
 
 def write_wav(path: Path, samples_count: int, sample_rate: int = 16000) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -23,6 +27,7 @@ def write_wav(path: Path, samples_count: int, sample_rate: int = 16000) -> None:
         handle.writeframes(b"\x00\x00" * samples_count)
 
 
+@unittest.skipUnless(HAS_AUDIT_DEPS, "requires numpy, soundfile, scipy, and scikit-learn")
 class ProtocolMetadataAuditTests(unittest.TestCase):
     def test_cli_generates_required_fields_and_refuses_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

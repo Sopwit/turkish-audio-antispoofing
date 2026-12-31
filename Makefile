@@ -13,7 +13,7 @@ check:
 	$(PYTHON) scripts/check_repository.py
 
 compile:
-	$(PYTHON) -m compileall -q -x '(^|[/\\])\._' aasist-source scripts
+	$(PYTHON) -m compileall -q -x '(^|[/\\])\._' aasist-source scripts tests
 
 test:
 	$(PYTHON) -m unittest discover -s tests

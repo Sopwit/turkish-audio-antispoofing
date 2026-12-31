@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import sys
 import tempfile
@@ -13,7 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from download_commonvoice_tr import export_official_archive  # noqa: E402
+DEPENDENCIES = ("numpy", "soundfile")
+HAS_AUDIO_DEPS = all(importlib.util.find_spec(name) for name in DEPENDENCIES)
 
 
 def write_wav(path: Path, seconds: float = 0.2, sr: int = 16000) -> None:
@@ -25,8 +27,11 @@ def write_wav(path: Path, seconds: float = 0.2, sr: int = 16000) -> None:
         handle.writeframes(b"\x00\x00" * int(seconds * sr))
 
 
+@unittest.skipUnless(HAS_AUDIO_DEPS, "requires numpy and soundfile")
 class DownloadCommonVoiceTests(unittest.TestCase):
     def test_export_official_archive_preserves_rows_with_unescaped_quotes(self) -> None:
+        from download_commonvoice_tr import export_official_archive
+
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             source = base / "cv_archive"

@@ -6,3 +6,4 @@ scikit-learn
 transformers>=4.48
 huggingface_hub
 datasets
+pyarrow

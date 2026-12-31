@@ -87,7 +87,7 @@ def check_python_compile() -> None:
     result = subprocess.run(
         [
             sys.executable, "-m", "compileall", "-q", "-x", r"(^|[/\\])\._",
-            "aasist-source", "scripts",
+            "aasist-source", "scripts", "tests",
         ],
         cwd=ROOT,
         check=False,
