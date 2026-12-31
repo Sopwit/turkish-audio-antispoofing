@@ -38,6 +38,7 @@ param(
     [switch]$SkipFleurs,
     [switch]$SkipGirenit,
     [switch]$SkipAnilosan,
+    [switch]$SkipTurnTurk,
     [switch]$SkipMlaad,
     [switch]$SkipSystemTools,
     [switch]$CpuOnly,
@@ -576,7 +577,7 @@ function Ensure-HfLogin {
 
 function Download-Dataset([string]$Repo, [string]$Folder, [string]$Include = '') {
     $dataRoot = $DataDir
-    if ($Folder -eq 'Synthetic_Turkish_TTS_Data') { $dataRoot = $RawDir }
+    if ($Folder -eq 'Synthetic_Turkish_TTS_Data' -or $Folder -eq 'Real-TurnTurk') { $dataRoot = $RawDir }
     $target = Join-Path $dataRoot $Folder
     Ensure-Directory $target
     $argv = @('download',$Repo,'--repo-type','dataset','--local-dir',$target,'--max-workers','3')
@@ -894,6 +895,7 @@ try {
             $SkipFleurs = -not (Prompt-YesNo 'FLEURS_TR indirilsin mi? [E/h]' $true)
             $SkipGirenit = -not (Prompt-YesNo 'girenit-tts-tr-synthetic indirilsin mi? [E/h]' $true)
             $SkipAnilosan = -not (Prompt-YesNo 'Synthetic_Turkish_TTS_Data indirilsin mi? [E/h]' $true)
+            $SkipTurnTurk = -not (Prompt-YesNo 'Real-TurnTurk (Apache-2.0, harici test) indirilsin mi? [E/h]' $true)
             $SkipMlaad = -not (Prompt-YesNo 'MLAAD TR indirilsin mi? [E/h]' $true)
             if (-not $SkipMlaad) {
                 $MlaadFull = (Prompt-YesNo 'MLAAD TR tum dosyalar indirilsin mi? (buyuk/yavas) [e/H]' $false)
@@ -946,6 +948,9 @@ try {
             }
             if (-not $SkipAnilosan) {
                 Try-Dataset 'Anilosan15/Synthetic_Turkish_TTS_Data' 'Synthetic_Turkish_TTS_Data'
+            }
+            if (-not $SkipTurnTurk) {
+                Try-Dataset 'tugrulbayrak/Real-TurnTurk' 'Real-TurnTurk'
             }
             if ($IncludeASR) { Download-ASR }
         }

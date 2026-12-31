@@ -22,6 +22,7 @@ SKIP_COMMONVOICE17=0
 SKIP_FLEURS=0
 SKIP_GIRENIT=0
 SKIP_ANILOSAN=0
+SKIP_TURNTURK=0
 SKIP_MLAAD=0
 CV28_ARCHIVE=""
 INTERACTIVE=""
@@ -46,6 +47,7 @@ Veri seçenekleri:
   --skip-fleurs             FLEURS_TR indirmesini atla
   --skip-girenit            girenit-tts-tr-synthetic indirmesini atla
   --skip-anilosan           Synthetic_Turkish_TTS_Data indirmesini atla
+  --skip-turnturk           Real-TurnTurk (Apache-2.0) indirmesini atla
   --skip-mlaad              MLAAD indirmesini atla
   -h, --help                Bu yardımı göster
 EOF
@@ -70,6 +72,7 @@ while [[ $# -gt 0 ]]; do
     --skip-fleurs) SKIP_FLEURS=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --skip-girenit) SKIP_GIRENIT=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --skip-anilosan) SKIP_ANILOSAN=1; HAS_EXPLICIT_FLAGS=1; shift ;;
+    --skip-turnturk) SKIP_TURNTURK=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --skip-mlaad) SKIP_MLAAD=1; HAS_EXPLICIT_FLAGS=1; shift ;;
     --interactive) INTERACTIVE=1; shift ;;
     --non-interactive) NON_INTERACTIVE=1; shift ;;
@@ -138,6 +141,7 @@ if [[ "$NON_INTERACTIVE" -eq 0 && ( "$INTERACTIVE" == "1" || ( "$HAS_EXPLICIT_FL
     if prompt_yes_no 'FLEURS_TR indirilsin mi? [E/h]' 'y'; then SKIP_FLEURS=0; else SKIP_FLEURS=1; fi
     if prompt_yes_no 'girenit-tts-tr-synthetic indirilsin mi? [E/h]' 'y'; then SKIP_GIRENIT=0; else SKIP_GIRENIT=1; fi
     if prompt_yes_no 'Synthetic_Turkish_TTS_Data indirilsin mi? [E/h]' 'y'; then SKIP_ANILOSAN=0; else SKIP_ANILOSAN=1; fi
+    if prompt_yes_no 'Real-TurnTurk (Apache-2.0, harici test) indirilsin mi? [E/h]' 'y'; then SKIP_TURNTURK=0; else SKIP_TURNTURK=1; fi
     if prompt_yes_no 'MLAAD TR indirilsin mi? [E/h]' 'y'; then SKIP_MLAAD=0; else SKIP_MLAAD=1; fi
     if [[ "$SKIP_MLAAD" -eq 0 ]]; then
       if prompt_yes_no 'MLAAD TR tüm dosyalar indirilsin mi? (büyük/yavaş) [e/H]' 'n'; then
@@ -485,6 +489,9 @@ if [[ "$MODE" == "All" || "$MODE" == "Datasets" || "$MODE" == "MLAAD" ]]; then
     fi
     if [[ "$SKIP_ANILOSAN" -eq 0 ]]; then
       download_hf_dataset 'Anilosan15/Synthetic_Turkish_TTS_Data' "$RAW_DIR/Synthetic_Turkish_TTS_Data"
+    fi
+    if [[ "$SKIP_TURNTURK" -eq 0 ]]; then
+      download_hf_dataset 'tugrulbayrak/Real-TurnTurk' "$RAW_DIR/Real-TurnTurk"
     fi
     if [[ "$INCLUDE_ASR" -eq 1 ]]; then
       ASR_DIR="$RAW_DIR/turkic_languages_model"

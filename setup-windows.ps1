@@ -23,6 +23,7 @@ param(
     [switch]$SkipFleurs,
     [switch]$SkipGirenit,
     [switch]$SkipAnilosan,
+    [switch]$SkipTurnTurk,
     [switch]$SkipMlaad,
     [switch]$SkipSystemTools,
     [switch]$CpuOnly,
@@ -55,7 +56,7 @@ if ($Cv28Archive) {
 }
 foreach ($name in @(
     'MlaadFull', 'IncludeASR', 'SkipCommonVoice', 'SkipFleurs',
-    'SkipGirenit', 'SkipAnilosan', 'SkipMlaad', 'SkipSystemTools',
+    'SkipGirenit', 'SkipAnilosan', 'SkipTurnTurk', 'SkipMlaad', 'SkipSystemTools',
     'CpuOnly', 'Interactive', 'NonInteractive'
 )) {
     if ((Get-Variable -Name $name -ValueOnly)) {
