@@ -10,9 +10,11 @@ dosyaları ve manifestler Git üzerinden dağıtılmaz.
 
 | Klasör | Tür | Kullanım |
 |---|---|---|
-| `commonvoice_27_tr_fixed/` | Gerçek | Konuşmacı ayrımı kullanılan deneyin insan konuşması kaynağı |
-| `commonvoice_17_tr_fixed/` | Gerçek | Eski akışın insan konuşması kaynağı |
-| `FLEURS_TR/` | Gerçek | İnsan konuşması ve değerlendirme |
+| `commonvoice_28_tr_full/` | Gerçek | Tam Common Voice 28.0 TR dışa aktarımı (**65.270** WAV, 1.704 konuşmacı); **Protokol v5** insan konuşması kaynağı |
+| `Real-TurnTurk/` *(ham)* | Gerçek | Doğrulanmış 6 konuşmacılı (`p01`–`p06`) doğal Türkçe konuşma; **Protokol v5** ve harici kontrol kaynağı |
+| `commonvoice_27_tr_fixed/` | Gerçek | Tarihsel konuşmacı ayrımlı deneyin insan konuşması kaynağı (64.808 WAV; Protokol v5'te kullanılmaz) |
+| `commonvoice_17_tr_fixed/` | Gerçek | Eski akışın insan konuşması kaynağı (`client_id` yok) |
+| `FLEURS_TR/` | Gerçek | İnsan konuşması ve harici değerlendirme (Protokol v5 eğitim/dev/test dışında) |
 | `MLAAD/` | Sentetik | TTS üreticileri arası çeşitlilik |
 | `girenit-tts-tr-synthetic/` | Sentetik | Türkçe TTS örnekleri |
 | `Synthetic_Turkish_TTS_Data/` | Sentetik | Parquet tabanlı TTS verisi |
@@ -39,10 +41,23 @@ python scripts/download_commonvoice_tr.py \
   --require-speaker-id
 ```
 
-2026 Common Voice 27.0 Türkçe arşiviyle kullanılan final akış:
+### Güncel Protokol v5 ve Common Voice 28.0 TR Tam Export
 
-Aşağıdaki komutlar, Common Voice 27 ham arşivi etkin ham veri kökündeki
-`commonvoice_27_tr_source/` altına alındığında yerel manifesti üretir.
+Protokol v5 (`scripts/prepare_turkish_protocol_v5.py`), tam Common Voice 28.0 TR dışa aktarımı (`commonvoice_28_tr_full`, **65.270** WAV, 1.704 benzersiz konuşmacı, 0 split çakışması) ile `Real-TurnTurk` ve sentetik kaynaklardan (`MLAAD`, `girenit-tts-tr-synthetic`) **4.132 klip** (`train` 2.200, `dev` 626, `test` 1.306) üretir. Tüm kayıtlar 16 kHz mono `PCM_16` RMS-normalize edilir, 2,5–8,0 sn kutularda dengelenir ve `FLEURS_TR` hariç tutulur.
+
+```bash
+python scripts/download_commonvoice_tr.py \
+  --source-dir "$(python scripts/project_paths.py raw)/commonvoice_28_tr_archive" \
+  --output "$(python scripts/project_paths.py data)/commonvoice_28_tr_full" \
+  --all \
+  --require-speaker-id \
+  --provenance "$(python scripts/project_paths.py manifests)/protokol-v5/commonvoice_28_full_provenance.jsonl"
+```
+
+### Tarihsel Common Voice 27.0 Türkçe akışı
+
+Common Voice 27.0 çıktıları (`commonvoice_27_tr_fixed`, 64.808 WAV) tarihsel olarak korunur ve CV28/Protokol v5 dosyalarıyla karıştırılmaz. Aşağıdaki komutlar, Common Voice 27 ham arşivi etkin ham veri kökündeki
+`commonvoice_27_tr_source/` altına alındığında tarihsel yerel manifesti üretir.
 
 ```bash
 python scripts/download_commonvoice_tr.py \

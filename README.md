@@ -38,28 +38,32 @@ tanımlar. Tek başına klonlanan depoda veriler `dataset/`, deney çıktıları
 `experiments/turkish/` altındadır. Yerel veri, ağırlık, deney çıktıları ve
 başvuru belgeleri Git üzerinden dağıtılmaz.
 
-macOS Apple Silicon:
+macOS Apple Silicon (etkileşimli menü açılır; bayrakla soru sormadan çalışır):
 
 ```bash
 bash setup-macos.sh
+# veya parametreli:
+bash setup-macos.sh --mode Setup
+bash setup-macos.sh --mode All --mlaad-limit 20
+bash setup-macos.sh --mode Datasets --cv28-archive /path/to/commonvoice_28_tr_archive
 source "$(python3 scripts/project_paths.py runtime)/.venv-aasist-py314/bin/activate"
 ```
 
-Windows 10/11 x64 PowerShell:
+Windows 10/11 x64 PowerShell (etkileşimli menü açılır; bayrakla soru sormadan çalışır):
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
+.\setup-windows.ps1
+# veya parametreli:
 .\setup-windows.ps1 -Mode Setup
+.\setup-windows.ps1 -Mode All -MlaadLimit 20
+.\setup-windows.ps1 -Mode Datasets -Cv28Archive C:\path\to\commonvoice_28_tr_archive
 .\.venv-aasist-win-py314\Scripts\Activate.ps1
 ```
 
 (Çalışma alanı düzeninde sanal ortam yolu: `..\ortam\.venv-aasist-win-py314\Scripts\Activate.ps1`.)
 
-Windows’ta veri setleri de indirilecekse:
-
-```powershell
-.\setup-windows.ps1 -Mode All -MlaadLimit 20
-```
+*Not:* **Common Voice 28.0 TR** arşivi Mozilla Data Collective üzerinden elle indirilir; `--cv28-archive` / `-Cv28Archive` verildiğinde her iki betik de `download_commonvoice_tr.py --all --require-speaker-id` ile `commonvoice_28_tr_full` olarak dışa aktarır.
 
 Kurulum betikleri mevcut dosyaları silmez. macOS betiği Apple Silicon için
 hazırlanmıştır; Windows betiği x64 içindir. Linux üzerinde Python 3.11 veya

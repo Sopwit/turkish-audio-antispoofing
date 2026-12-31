@@ -14,6 +14,7 @@ ve deney çıktısını Git’e eklemez.
 | [`install-windows.ps1`](install-windows.ps1) | Windows | Ayrıntılı kurulum ve veri seçenekleri |
 | [`check_repository.py`](check_repository.py) | Tüm platformlar | Repo ve manifest kalite kontrolü |
 | [`validate_manifest.py`](validate_manifest.py) | Tüm platformlar | Split, speaker leakage ve sınıf dengesi kontrolü |
+| [`project_paths.py`](project_paths.py) | Tüm platformlar | Ayrık çalışma alanı ve tek başına klon için veri, manifest, ağırlık ve koşu yollarını çözümler |
 
 ```bash
 python3 scripts/check_repository.py
@@ -29,6 +30,8 @@ python3 scripts/check_repository.py
 | [`create_phone_channel_manifest.py`](create_phone_channel_manifest.py) | 8 kHz/G.711 telefon kanalı simülasyonu üretir |
 | [`create_real_codec_manifest.py`](create_real_codec_manifest.py) | FFmpeg ile GSM/AMR-NB/Opus varyantı üretir |
 | [`prepare_real_turnturk.py`](prepare_real_turnturk.py) | Real-TurnTurk kayıtlarından yalnızca gerçek konuşma içeren harici değerlendirme manifesti üretir |
+| [`prepare_turkish_benchmark.py`](prepare_turkish_benchmark.py) | Dengeli ve süre-eşleştirilmiş Türkçe telefon kanalı benchmark v1 manifestini üretir (tarihsel) |
+| [`prepare_turkish_protocol_v2.py`](prepare_turkish_protocol_v2.py) | Doğrulanmış konuşmacı metadata'lı sürüm 2 envanter ve geliştirme manifestlerini üretir (tarihsel) |
 | [`audit_metadata_shortcut.py`](audit_metadata_shortcut.py) | Manifestlerde `source`, süre ve dosya formatı metadata kısayollarını denetler (P0 bilimsel kontrol) |
 | [`audit_protocol_metadata.py`](audit_protocol_metadata.py) | Tek manifestli protokollerde (v2/v3/v4/v5) `train->dev`/`train->test` metadata kısayollarını tekrarlanabilir biçimde raporlar |
 | [`prepare_turkish_protocol_v3.py`](prepare_turkish_protocol_v3.py) | CV27 + Real-TurnTurk + sentetik kaynaklardan 16 kHz RMS-normalize, süre-dengeli protokol v3 manifesti üretir |
@@ -125,6 +128,8 @@ kurulur; ana Türkçe sahtecilik akışı için gerekli değildir.
 |---|---|
 | [`run_turkish_pipeline.py`](run_turkish_pipeline.py) | Manifest, doğrulama ve eğitim akışını birleştirir |
 | [`train_turkish.py`](train_turkish.py) | Tek bir Türkçe modelini eğitir |
+| [`aasist_protocol.py`](aasist_protocol.py) | Sürümlü AASIST-L deney ayarlarını, başlangıç ağırlığı SHA-256 doğrulamasını ve eşlenik kanal eğitim görünümlerini yönetir |
+| [`evaluate_turkish_channels.py`](evaluate_turkish_channels.py) | Sabit checkpoint'i dev üzerinde eşik kilitleyerek (`--freeze`) temiz, G.711 ve Opus test kanallarında (`--lock`) değerlendirir |
 | [`metrics.py`](metrics.py) | EER, ROC-AUC, F1 ve sınıflandırma metriklerini hesaplar |
 | [`reproducibility.py`](reproducibility.py) | Göreli yol, `run_summary.json` ve deterministik gzip (`mtime=0`) yardımcıları |
 | [`aggregate_multiseed.py`](aggregate_multiseed.py) | Çoklu tohumlu değerlendirme JSON'larından `mean`, `std` ve %95 güven aralığı üretir |
@@ -246,8 +251,10 @@ python scripts/evaluate_turkish_channels.py --lock "$lock" --arm M1 --manifest "
 kişi kimliği arar. Mevcut V2 sentetik TTS adaylarının kişi düzeyi kökeni
 eksik olduğundan tam konuşmacı bağımsızlığı onaylanmaz.
 
-Common Voice 27.0 ham arşivini yeniden dışa aktarırken mevcut veriden ayrı
-bir hedef seçin. `download_commonvoice_tr.py --source-dir ... --all
---require-speaker-id --provenance ...` kaynak MP3 ve cümle kimliklerinin
-WAV yollarıyla eşlemesini ayrı bir JSONL dosyasına yazar. TSV başına
-yazdırılan adetleri sağlayıcı kartıyla karşılaştırın.
+Common Voice 28.0 ham arşivini dışa aktarırken mevcut tarihsel veriden
+(`commonvoice_27_tr_fixed`, `commonvoice_28_tr_fixed`) ayrı bir hedef seçin
+(ör. `commonvoice_28_tr_full`). `download_commonvoice_tr.py --source-dir ...
+--all --require-speaker-id --provenance ...` komutu `csv.QUOTE_NONE` ile
+tüm 65.270 TSV kaydını korur ve kaynak MP3 ile cümle kimliklerinin WAV
+yollarıyla eşlemesini ayrı bir JSONL dosyasına yazar. TSV başına yazdırılan
+adetleri sağlayıcı kartıyla karşılaştırın.

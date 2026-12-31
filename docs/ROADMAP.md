@@ -34,7 +34,7 @@
 | Model doğrulama | AASIST, AASIST-L, RawNet2 ve RawGAT-ST ağırlıkları CPU’da yüklendi |
 | Common Voice 28 TR | Tam export: 65.270 WAV (`train` 41.559, `validation` 11.833, `test` 11.878), 1.704 konuşmacı, 0 split çakışması |
 | Protokol v3/v4 | Tarihsel; v4 eski 64.555 kayıtlık CV28 export’una dayanır |
-| Protokol v5 (nihai aday) | 4.132 klip (`train` 2.200, `dev` 626, `test` 1.306), dengeli sınıflar, 16 kHz mono PCM_16 RMS normalize, süre kutuları birebir dengeli, FLEURS hariç |
+| Protokol v5 (nihai aday) | 4.132 klip (`train` 2.200, `dev` 626, `test` 1.306), dengeli sınıflar, 16 kHz mono PCM_16 RMS normalize, süre kutuları birebir dengeli, FLEURS hariç. *Not:* `protokol-v5` içinde `Synthetic_Turkish_TTS_Data` satırı `0`'dır (`prepare_turkish_protocol_v3.py` içindeki özyinelemesiz Parquet glob'u nedeniyle; kod gelecek protokol sürümleri için düzeltildi, mevcut v5 değiştirilmedi). |
 | Kanal manifestleri | v5 G.711 μ-law ve Opus `train`/`test` görünümleri hazır |
 | Metadata denetimi | `format_only=0.5000`, `duration_only=0.5015` (test) / `0.5064` (dev), ancak `source_only=1.0000`; `SCI-01` açık |
 | Pilot koşu | M1, seed 2209, 1.000 optimizer adımı tamamlandı; `git dirty` olduğu için `SCI-03` sayılmaz |
@@ -106,7 +106,9 @@ CV27 resmî arşivi erişilemez durumdadır; 395 kayıt farkı doğrudan doğrul
 
 **Önkoşul:** `SCI-01` yönü netleşmiş veya nihai protokol (v5 ya da yerine geçen sürüm) kabul edilmiş olmalı; mevcut pilot koşu `SCI-03` sayılmaz.
 
-- [ ] M1 (`clean`) ve M2 (`clean`, `real_g711_mulaw`, `real_opus`) için `2209`, `2210`, `2211` tohumlarıyla toplam 6 eğitim koşusunu yeni klasörlerde çalıştır (batch 8, 1.000 optimizer adımı, seçim metriği `eer`).
+**Denetim notu (`--arm` checkpoint kaydı):** `train_turkish.py --arm` modu best-EER seçimi yerine sabit adımlı kayıt (`checkpoint_optimizer_steps == 1000`) kullanır.
+
+- [ ] M1 (`clean`) ve M2 (`clean`, `real_g711_mulaw`, `real_opus`) için `2209`, `2210`, `2211` tohumlarıyla toplam 6 eğitim koşusunu yeni klasörlerde çalıştır (batch 8, 1.000 optimizer adımı, `--arm` sabit adımlı kayıt).
 - [ ] Her koşuda temiz çalışma ağacı, aynı ortam, kod commit’i ve manifest hash’lerini kaydet.
 - [ ] Her koşu için dev üzerinde eşik dondur ve kilitli eşikle test/kanal/harici gerçek değerlendirmelerini çalıştır.
 - [ ] M1 ve M2 için `aggregate_multiseed.py` ile `mean ± std` ve %95 güven aralığı özetleri üret.
@@ -116,6 +118,8 @@ CV27 resmî arşivi erişilemez durumdadır; 395 kayıt farkı doğrudan doğrul
 ### Aşama E — `SCI-02`: nihai değerlendirme (en son)
 
 **Önkoşul:** `SCI-01`, `SCI-03` ve `SCI-04` tamamlanmış olmalı.
+
+**Denetim notu (harici test örtüşmesi):** `real_turnturk_harici_test_v1.jsonl` (120 klip), `protokol-v5` konuşmacılarıyla örtüşür (40/120 klip `v5 train` konuşmacıları `p01`/`p06` kaynaklıdır). Bu nedenle `protokol-v5` için gerçekten harici olan mevcut gerçek-ses kontrolü yalnızca `fleurs_tr_harici_test_v1.jsonl` dosyasıdır.
 
 - [ ] Yeni protokol + 3 tohumlu M1/M2 + kanal koşulları + bağımsız iki sınıflı telefon testi üzerinde nihai değerlendirmeyi çalıştır.
 - [ ] Sınıf yönü açık metrikleri raporla: `real_false_alarm_rate`, `spoof_miss_rate`, `spoof_recall`, `speaker_macro_false_alarm` (varsa), `EER`, `ROC-AUC`, `balanced_accuracy`, `external_real` FLEURS ve Real-TurnTurk yanlış alarm oranları.
