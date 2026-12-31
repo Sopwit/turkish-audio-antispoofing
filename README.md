@@ -50,7 +50,10 @@ Windows 10/11 x64 PowerShell:
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\setup-windows.ps1 -Mode Setup
+.\.venv-aasist-win-py314\Scripts\Activate.ps1
 ```
+
+(Çalışma alanı düzeninde sanal ortam yolu: `..\ortam\.venv-aasist-win-py314\Scripts\Activate.ps1`.)
 
 Windows’ta veri setleri de indirilecekse:
 

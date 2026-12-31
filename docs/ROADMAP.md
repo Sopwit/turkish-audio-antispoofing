@@ -38,7 +38,7 @@
 | Kanal manifestleri | v5 G.711 μ-law ve Opus `train`/`test` görünümleri hazır |
 | Metadata denetimi | `format_only=0.5000`, `duration_only=0.5015` (test) / `0.5064` (dev), ancak `source_only=1.0000`; `SCI-01` açık |
 | Pilot koşu | M1, seed 2209, 1.000 optimizer adımı tamamlandı; `git dirty` olduğu için `SCI-03` sayılmaz |
-| Açık maddeler | `SCI-01`, `SCI-02`, `SCI-03`, `SCI-04`, `DATA-01` |
+| Açık maddeler | `SCI-01`, `SCI-02`, `SCI-03`, `SCI-04` (`DATA-01` 31 Aralık 2026'da kapatıldı) |
 
 ## 3. Sıra ve açık maddeler
 
@@ -46,7 +46,7 @@
 | ---: | --- | --- | --- |
 | 1 | `SCI-01` — kaynak/etiket karışmasını kapatma | Açık (P0) | Aynı kaynak/oturum/cümle havuzundan paired veya kaynak-dengeli iki sınıflı izinli veri yok |
 | 2 | `SCI-04` — bağımsız iki sınıflı telefon/çağrı merkezi testi | Açık (P1) | İzinli, iki sınıflı gerçek telefon/çağrı merkezi test seti yok |
-| 3 | `DATA-01` — CV27/CV28 kapsam kararı | Açık (P1) | CV27 arşivi erişilemez; 395 kayıt farkı için danışman kapsam kararı bekleniyor |
+| 3 | `DATA-01` — CV27/CV28 kapsam kararı | Kapatıldı (P1) | 31 Aralık 2026: CV27 farkı tarihsel bırakıldı; CV28 tam export (`65.270`) ve v5 ile devam kararı alındı |
 | 4 | `SCI-03` — nihai çoklu tohumlu koşular | Sona bırakıldı (P1) | `SCI-01` yönü ve temiz çalışma ağacı |
 | 5 | `SCI-02` — nihai değerlendirme | En son (P1) | `SCI-01`, `SCI-03` ve `SCI-04` sonuçları |
 | 6 | Araştırma ve mühendislik birikimi | Açık (P2) | `SCI-01`–`SCI-05` sonrası önceliklendirilir |
@@ -99,8 +99,8 @@ Açık işler:
 
 CV27 resmî arşivi erişilemez durumdadır; 395 kayıt farkı doğrudan doğrulanamadı. CV28 tam export’u (`65.270`) ve protokol v5 nihai adaydır; CV27 ve eski `commonvoice_28_tr_fixed` (64.555) tarihsel olarak korunur.
 
-- [ ] Danışman kapsam kararını al: CV27’deki 395 kayıt farkının doğrulanmış sayılmaması ve v5’in nihai aday olarak sabitlenmesi.
-- [ ] Kararı tarih ve gerekçeyle kaydet; CV27 ve CV28’i aynı sürüm gibi karıştırma; eski dosyaların üzerine yazma.
+- [x] Kapsam kararı alındı (31 Aralık 2026): CV27’deki 395 kayıt farkı doğrulanmış sayılmaz ve tarihsel bırakılır; CV28 tam export (`65.270`) ve protokol v5 nihai aday olarak sabitlenir.
+- [x] Karar tarih ve gerekçeyle kaydedildi; CV27 ve CV28 aynı sürüm gibi karıştırılmaz; eski dosyaların üzerine yazılmaz.
 
 ### Aşama D — `SCI-03`: nihai çoklu tohumlu koşular (sona bırakıldı)
 
@@ -176,7 +176,7 @@ git diff --stat
 | --- | --- |
 | `SCI-01` | Yerel kaynaklarda paired bona fide/spoof veri yok; `source_only=1.0`; dış adaylar için lisans/izin/erişim belirsiz |
 | `SCI-04` | İzinli, bağımsız, iki sınıflı gerçek telefon/çağrı merkezi test seti yok |
-| `DATA-01` | CV27 resmî arşivi erişilemez; 395 kayıt farkı için danışman kapsam kararı bekleniyor |
+| `DATA-01` | *Kapatıldı (31 Aralık 2026)* — CV27 farkı tarihsel bırakıldı; CV28 tam export (`65.270`) ve v5 ile devam ediliyor |
 | `SCI-03` | `SCI-01` yönü ve nihai protokol kararı bekleniyor; pilot koşu yeterli değil |
 | `SCI-02` | `SCI-01` + `SCI-03` + `SCI-04` sonuçlarına bağımlı |
 

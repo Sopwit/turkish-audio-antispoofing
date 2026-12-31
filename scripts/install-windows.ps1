@@ -9,6 +9,7 @@ Default: setup + Common Voice TR, FLEURS TR, girenit, Anilosan15, and
 20 MLAAD files per Turkish TTS model. Large optional sources are explicit:
   -MlaadFull       All Turkish MLAAD files (potentially large / slow)
   -IncludeASR      TurkicASR Google Drive archive (optional, not a deepfake detector)
+  -CpuOnly         Force CPU PyTorch even if NVIDIA GPU is present
 
 Other examples:
   -Mode Setup
@@ -36,20 +37,43 @@ param(
     [switch]$SkipGirenit,
     [switch]$SkipAnilosan,
     [switch]$SkipMlaad,
-    [switch]$SkipSystemTools
+    [switch]$SkipSystemTools,
+    [switch]$CpuOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'Continue'
+$AasistCommit = 'a04c9863f63d44471dde8a6abcb3b082b07cd1d1'
+
+function Normalize-RootPath([string]$PathValue) {
+    $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PathValue)
+    $full = [System.IO.Path]::GetFullPath($resolved)
+    $pathRoot = [System.IO.Path]::GetPathRoot($full)
+    if ($full.Length -gt $pathRoot.Length) {
+        $full = $full.TrimEnd('\', '/')
+    }
+    return $full
+}
+
+function Join-NormalizedPath([string]$Base, [string]$Child) {
+    $joined = Join-Path $Base $Child
+    $full = [System.IO.Path]::GetFullPath($joined)
+    $pathRoot = [System.IO.Path]::GetPathRoot($full)
+    if ($full.Length -gt $pathRoot.Length) {
+        $full = $full.TrimEnd('\', '/')
+    }
+    return $full
+}
+
 if (-not $Root) {
     $repoRoot = Split-Path -Parent $PSScriptRoot
-    if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'setup-windows.ps1') -PathType Leaf)) {
+    if (-not $repoRoot -or -not (Test-Path -LiteralPath (Join-Path $repoRoot 'setup-windows.ps1') -PathType Leaf)) {
         throw 'Bagimsiz kurulum icin -Root ile proje klasorunu belirtin.'
     }
     $Root = $repoRoot
 }
-$Root = [System.IO.Path]::GetFullPath($Root)
+$Root = Normalize-RootPath $Root
 $SourceDir = Join-Path $Root 'aasist-source'
 $RuntimeDir = $Root
 $DataDir = Join-Path $Root 'dataset'
@@ -59,21 +83,30 @@ $RunDir = Join-Path $Root 'experiments\turkish'
 $layoutFile = Join-Path $Root 'project-layout.json'
 $repoParent = Split-Path -Parent $Root
 $workspaceLayouts = @{'kod' = 'workspace'; '01-kod' = 'legacy_workspace'}
-$layoutName = $workspaceLayouts[(Split-Path -Leaf $repoParent)]
+$layoutName = $null
+if ($repoParent) {
+    $parentLeaf = Split-Path -Leaf $repoParent
+    if ($parentLeaf -and $workspaceLayouts.ContainsKey($parentLeaf)) {
+        $layoutName = $workspaceLayouts[$parentLeaf]
+    }
+}
 if ($layoutName -and (Test-Path -LiteralPath $layoutFile -PathType Leaf)) {
     $layouts = Get-Content -Raw -LiteralPath $layoutFile | ConvertFrom-Json
     $layout = $layouts.$layoutName
     $baseDir = Split-Path -Parent $repoParent
-    $RuntimeDir = Join-Path $baseDir $layout.runtime
-    $DataDir = Join-Path $baseDir $layout.data
-    $RawDir = Join-Path $baseDir $layout.raw
-    $WeightDir = Join-Path $baseDir $layout.weights
-    $RunDir = Join-Path $baseDir $layout.runs
+    if ($baseDir) {
+        $RuntimeDir = Join-NormalizedPath $baseDir $layout.runtime
+        $DataDir = Join-NormalizedPath $baseDir $layout.data
+        $RawDir = Join-NormalizedPath $baseDir $layout.raw
+        $WeightDir = Join-NormalizedPath $baseDir $layout.weights
+        $RunDir = Join-NormalizedPath $baseDir $layout.runs
+    }
 }
 $Venv = Join-Path $RuntimeDir '.venv-aasist-win-py314'
 foreach ($legacyName in @('.venv-aasist-py314', '.venv')) {
     $legacyVenv = Join-Path $RuntimeDir $legacyName
     if ((-not (Test-Path -LiteralPath $Venv)) -and
+        (Test-Path -LiteralPath (Join-Path $legacyVenv 'pyvenv.cfg') -PathType Leaf) -and
         (Test-Path -LiteralPath (Join-Path $legacyVenv 'Scripts\python.exe') -PathType Leaf) -and
         (-not (Test-Path -LiteralPath (Join-Path $legacyVenv 'bin')))) {
         $Venv = $legacyVenv
@@ -87,92 +120,220 @@ $LogDir = Join-Path $RuntimeDir 'logs'
 $MlaadDest = Join-Path $DataDir 'MLAAD'
 $script:DatasetErrors = New-Object System.Collections.Generic.List[string]
 
-if (([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture).ToString() -ne 'X64') {
-    throw 'Bu kurulum Windows x64 icindir; Windows ARM64/UTM icin CUDA paketleri uygun degildir.'
+$osArch = try {
+    ([System.Runtime.InteropServices.RuntimeInformation,mscorlib]::OSArchitecture).ToString()
+} catch {
+    $rawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    switch ($rawArch) {
+        'AMD64' { 'X64' }
+        'ARM64' { 'Arm64' }
+        default { $rawArch }
+    }
+}
+if ($osArch -ne 'X64') {
+    throw "Bu kurulum Windows x64 icindir (algilanan=$osArch); Windows ARM64/UTM icin CUDA paketleri uygun degildir."
 }
 
 function Info([string]$Message)  { Write-Host "[BILGI] $Message" -ForegroundColor Cyan }
 function Good([string]$Message)  { Write-Host "[TAMAM] $Message" -ForegroundColor Green }
 function Warn([string]$Message)  { Write-Host "[UYARI] $Message" -ForegroundColor Yellow }
-function Invoke-Checked([string]$File, [string[]]$Arguments) {
-    & $File @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "Komut basarisiz (kod=$LASTEXITCODE): $File $($Arguments -join ' ')"
+function Ensure-Directory([string]$DirPath) {
+    if ([string]::IsNullOrWhiteSpace($DirPath)) { return }
+    [void][System.IO.Directory]::CreateDirectory($DirPath)
+}
+
+function Enable-Tls12 {
+    $current = [Net.ServicePointManager]::SecurityProtocol
+    [Net.ServicePointManager]::SecurityProtocol = $current -bor [Net.SecurityProtocolType]::Tls12
+}
+
+function Invoke-Native([string]$File, [string[]]$Arguments = @(), [switch]$Capture) {
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $global:LASTEXITCODE = 0
+        if ($Capture) {
+            $output = & $File @Arguments 2>&1
+            $code = if (Test-Path variable:global:LASTEXITCODE) { [int]$global:LASTEXITCODE } else { 0 }
+            return [pscustomobject]@{
+                ExitCode = $code
+                Output   = @($output)
+            }
+        } else {
+            & $File @Arguments | Out-Host
+            $code = if (Test-Path variable:global:LASTEXITCODE) { [int]$global:LASTEXITCODE } else { 0 }
+            return [pscustomobject]@{
+                ExitCode = $code
+                Output   = @()
+            }
+        }
+    } finally {
+        $ErrorActionPreference = $prev
     }
 }
-function Refresh-Path {
-    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-    $user = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $env:Path = "$machine;$user"
-    $wingetLinks = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
-    if (Test-Path $wingetLinks) { $env:Path += ";$wingetLinks" }
-    $gitCmd = 'C:\Program Files\Git\cmd'
-    if (Test-Path $gitCmd) { $env:Path += ";$gitCmd" }
+
+function Invoke-Checked([string]$File, [string[]]$Arguments) {
+    $result = Invoke-Native $File $Arguments
+    if ($result.ExitCode -ne 0) {
+        throw "Komut basarisiz (kod=$($result.ExitCode)): $File $($Arguments -join ' ')"
+    }
 }
+
+function Refresh-Path {
+    $entries = New-Object System.Collections.Generic.List[string]
+    $seen = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
+    $sources = @(
+        $env:Path,
+        [Environment]::GetEnvironmentVariable('Path', 'Machine'),
+        [Environment]::GetEnvironmentVariable('Path', 'User'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'),
+        'C:\Program Files\Git\cmd'
+    )
+    foreach ($source in $sources) {
+        if (-not $source) { continue }
+        foreach ($part in ($source -split ';')) {
+            $trimmed = $part.Trim()
+            if (-not $trimmed) { continue }
+            if ($trimmed -match 'WinGet\\Links$' -or $trimmed -eq 'C:\Program Files\Git\cmd') {
+                if (-not (Test-Path -LiteralPath $trimmed -PathType Container)) { continue }
+            }
+            if ($seen.Add($trimmed)) { $entries.Add($trimmed) }
+        }
+    }
+    $env:Path = ($entries -join ';')
+}
+
 function Find-CommandPath([string]$Name) {
-    $cmd = Get-Command $Name -ErrorAction SilentlyContinue
+    $cmd = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($null -ne $cmd) { return [string]$cmd.Source }
     return $null
 }
+
 function Install-WinGetPackage([string]$Id) {
     $winget = Find-CommandPath 'winget.exe'
     if (-not $winget) {
         throw "winget bulunamadi. App Installer kurun veya $Id paketini elle kurun: https://learn.microsoft.com/windows/package-manager/winget/"
     }
     Info "winget ile kuruluyor: $Id"
-    Invoke-Checked $winget @('install','--id',$Id,'--exact','--accept-package-agreements','--accept-source-agreements')
+    $res = Invoke-Native $winget @('install','--id',$Id,'--exact','--source','winget','--accept-package-agreements','--accept-source-agreements')
+    # -1978335189 (0x8A15002B): no applicable upgrade / already installed
+    # -1978335212 (0x8A150014): package not found / already present in some winget builds
+    # -1978335135 (0x8A150061): package already installed (WinGet 1.7+)
+    if ($res.ExitCode -ne 0 -and $res.ExitCode -ne -1978335189 -and $res.ExitCode -ne -1978335212 -and $res.ExitCode -ne -1978335135) {
+        throw "winget komutu basarisiz (kod=$($res.ExitCode)): $Id"
+    }
+    if ($res.ExitCode -ne 0) {
+        Warn "winget sifir disi dondu (kod=$($res.ExitCode)); paket varligi yeniden kontrol edilecek: $Id"
+    }
     Refresh-Path
 }
+
 function Find-Python314 {
     $candidates = @()
     $pyLauncher = Find-CommandPath 'py.exe'
-    if ($pyLauncher) { $candidates += ,@($pyLauncher, '-3.14') }
-    $paths = @(
-        $Py,
+    if ($pyLauncher) {
+        $candidates += ,@($pyLauncher, '-3.14-64')
+        $candidates += ,@($pyLauncher, '-3.14')
+    }
+    $paths = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @(
         (Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.14-64\python.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python314\python.exe'),
         'C:\Program Files\Python314\python.exe',
         'C:\Python314\python.exe'
-    )
-    $foundPy = Find-CommandPath 'python.exe'
-    if ($foundPy) { $paths += $foundPy }
-    foreach ($candidate in $paths) {
-        if (Test-Path $candidate) { $candidates += ,@($candidate) }
+    )) {
+        if ($p) { $paths.Add($p) }
     }
+    $foundPys = @(Get-Command 'python.exe' -CommandType Application -All -ErrorAction SilentlyContinue)
+    foreach ($cmd in $foundPys) {
+        $src = [string]$cmd.Source
+        if (-not $src) { continue }
+        if ($src -like '*\WindowsApps\python*.exe') { continue }
+        $paths.Add($src)
+    }
+    $seen = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($candidate in $paths) {
+        if (-not $seen.Add($candidate)) { continue }
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { $candidates += ,@($candidate) }
+    }
+    $probe = 'import struct, sys; print(str(sys.version_info.major) + chr(46) + str(sys.version_info.minor) + chr(58) + str(struct.calcsize(chr(80))*8))'
     foreach ($c in $candidates) {
         $exe = [string]$c[0]
         $prefix = @()
         if ($c.Count -gt 1) { $prefix = @([string]$c[1]) }
         try {
-            $version = & $exe @prefix -c 'import sys; print(str(sys.version_info.major)+chr(46)+str(sys.version_info.minor))' 2>$null
-            if ($LASTEXITCODE -eq 0 -and "$version".Trim() -eq '3.14') { return ,$c }
+            $res = Invoke-Native $exe ($prefix + @('-c', $probe)) -Capture
+            $text = (($res.Output | Where-Object { $_ -is [string] }) -join '').Trim()
+            if ($res.ExitCode -eq 0 -and $text -eq '3.14:64') { return ,$c }
         } catch { }
     }
     return $null
 }
+
+function Test-VenvHealth {
+    if (-not (Test-Path -LiteralPath $Venv)) { return }
+    if (-not (Test-Path -LiteralPath $Venv -PathType Container)) {
+        throw "Sanal ortam yolu bir klasor degil: $Venv. Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+    }
+    $cfg = Join-Path $Venv 'pyvenv.cfg'
+    if (-not (Test-Path -LiteralPath $cfg -PathType Leaf)) {
+        throw "Sanal ortam klasoru bozuk (pyvenv.cfg yok): $Venv. Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+    }
+    if (-not (Test-Path -LiteralPath $Py -PathType Leaf)) {
+        throw "Sanal ortam klasoru var ama python.exe yok: $Venv. Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+    }
+    $checkCode = 'import pathlib, struct, sys; expected = pathlib.Path(sys.argv[1]).resolve(); actual = pathlib.Path(sys.prefix).resolve(); ' +
+        'sys.version_info[:2] == (3, 14) or sys.exit(f''Beklenen Python 3.14, bulunan: {sys.version}''); ' +
+        'struct.calcsize(''P'') == 8 or sys.exit(''64-bit Python 3.14 gerekiyor.''); ' +
+        'actual == expected or sys.exit(f''Sanal ortam tasinmis gorunuyor (beklenen={expected}, bulunan={actual}).'')'
+    $res = Invoke-Native $Py @('-c', $checkCode, $Venv) -Capture
+    if ($res.ExitCode -ne 0) {
+        $detail = ($res.Output -join ' ').Trim()
+        throw "Mevcut sanal ortam gecersiz veya tasinmis: $Venv. $detail Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+    }
+    $pipCheck = Invoke-Native $Py @('-m', 'pip', '--version') -Capture
+    if ($pipCheck.ExitCode -ne 0) {
+        throw "Sanal ortamda pip calismiyor: $Venv. Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+    }
+    $pipExe = Join-Path $Venv 'Scripts\pip.exe'
+    if (Test-Path -LiteralPath $pipExe -PathType Leaf) {
+        $pipExeCheck = Invoke-Native $pipExe @('--version') -Capture
+        if ($pipExeCheck.ExitCode -ne 0) {
+            throw "Sanal ortamdaki pip.exe baslatilamadi (tasinmis venv olabilir): $pipExe. Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+        }
+    }
+    if (Test-Path -LiteralPath $HF -PathType Leaf) {
+        $hfCheck = Invoke-Native $HF @('--version') -Capture
+        if ($hfCheck.ExitCode -ne 0) {
+            throw "Sanal ortamdaki hf.exe baslatilamadi (tasinmis venv olabilir): $HF. Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+        }
+    }
+}
+
 function Ensure-Python {
+    if (Test-Path -LiteralPath $Venv) {
+        Test-VenvHealth
+        Info "Mevcut Python 3.14 sanal ortami dogrulandi: $Venv"
+        return
+    }
     $base = Find-Python314
     if (-not $base) {
-        if ($SkipSystemTools) { throw 'Python 3.14 bulunamadi. -SkipSystemTools kaldirin veya Python 3.14 kurun.' }
+        if ($SkipSystemTools) { throw '64-bit Python 3.14 bulunamadi. -SkipSystemTools kaldirin veya Python 3.14 (x64) kurun.' }
         Install-WinGetPackage 'Python.Python.3.14'
         $base = Find-Python314
     }
     if (-not $base) {
-        throw 'Python 3.14 bulundu olarak dogrulanamadi. Yeni PowerShell acip betigi tekrar calistirin.'
+        throw '64-bit Python 3.14 dogrulanamadi. Yeni PowerShell acip betigi tekrar calistirin.'
     }
-    if (-not (Test-Path $Py)) {
-        if (Test-Path $Venv) {
-            throw "Sanal ortam klasoru var ama python.exe yok: $Venv (otomatik silinmedi)."
-        }
-        Info 'Python 3.14 sanal ortami olusturuluyor...'
-        $exe = [string]$base[0]
-        $argv = @()
-        if ($base.Count -gt 1) { $argv += [string]$base[1] }
-        $argv += @('-m','venv',$Venv)
-        Invoke-Checked $exe $argv
-    }
-    Invoke-Checked $Py @('-c','import sys; assert sys.version_info[:2] == (3,14), sys.version; print(sys.version)')
+    Info 'Python 3.14 (x64) sanal ortami olusturuluyor...'
+    $exe = [string]$base[0]
+    $argv = @()
+    if ($base.Count -gt 1) { $argv += [string]$base[1] }
+    $argv += @('-m','venv',$Venv)
+    Invoke-Checked $exe $argv
+    Test-VenvHealth
 }
+
 function Ensure-Tools {
     if (-not (Find-CommandPath 'git.exe')) {
         if ($SkipSystemTools) { throw 'Git eksik; -SkipSystemTools olmadan tekrar calistirin.' }
@@ -187,99 +348,203 @@ function Ensure-Tools {
         Warn 'FFmpeg PATH uzerinde gorunmuyor. PowerShell yeniden acilirsa duzelebilir.'
     }
 }
+
 function Nvidia-Present {
     $nvidia = Find-CommandPath 'nvidia-smi.exe'
     if (-not $nvidia) {
-        $system = Join-Path $env:WINDIR 'System32\nvidia-smi.exe'
-        if (Test-Path $system) { $nvidia = $system }
+        foreach ($candidate in @(
+            (Join-Path $env:WINDIR 'System32\nvidia-smi.exe'),
+            'C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe'
+        )) {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $nvidia = $candidate; break }
+        }
     }
     if (-not $nvidia) { return $false }
     try {
-        & $nvidia --query-gpu=name --format=csv,noheader
-        return ($LASTEXITCODE -eq 0)
-    } catch { return $false }
+        $res = Invoke-Native $nvidia @('--query-gpu=name','--format=csv,noheader') -Capture
+        $text = (($res.Output | Where-Object { $_ -is [string] }) -join '').Trim()
+        return [bool]($res.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($text))
+    } catch {
+        return $false
+    }
 }
+
 function Ensure-PyDeps {
     Info 'Pip ve Python paketleri kurulum/kontrol asamasi...'
     Invoke-Checked $Py @('-m','pip','install','--upgrade','pip','setuptools','wheel')
-    $hasNvidia = Nvidia-Present
+    $hasNvidia = if ($CpuOnly) { $false } else { Nvidia-Present }
     if ($hasNvidia) {
         Info 'NVIDIA algilandi: CUDA 13.0 destekli PyTorch + torchaudio kurulacak.'
         # Windows x64 + CPython 3.14 wheels verified on official PyTorch index.
-        Invoke-Checked $Py @('-m','pip','install','--upgrade','torch','torchaudio','--index-url','https://download.pytorch.org/whl/cu130')
+        # Pass -CpuOnly if your NVIDIA driver does not support CUDA 13.0.
+        Invoke-Checked $Py @('-m','pip','install','--upgrade','torch>=2.11','torchaudio>=2.11','--index-url','https://download.pytorch.org/whl/cu130')
     } else {
-        Warn 'NVIDIA GPU surucusu algilanmadi: CPU PyTorch kurulacak. CUDA icin surucu yukleyip tekrar kurulum yapin.'
-        Invoke-Checked $Py @('-m','pip','install','--upgrade','torch','torchaudio','--index-url','https://download.pytorch.org/whl/cpu')
+        if ($CpuOnly) {
+            Info '-CpuOnly secildi: CPU PyTorch kurulacak.'
+        } else {
+            Warn 'NVIDIA GPU surucusu algilanmadi: CPU PyTorch kurulacak. CUDA icin surucu yukleyip tekrar kurulum yapin.'
+        }
+        Invoke-Checked $Py @('-m','pip','install','--upgrade','torch>=2.11','torchaudio>=2.11','--index-url','https://download.pytorch.org/whl/cpu')
     }
     Info 'Ses isleme, yapay zeka ve veri kutuphaneleri kuruluyor.'
-    Invoke-Checked $Py @('-m','pip','install',
+    $pkgList = @(
         'numpy','scipy','soundfile','librosa','soxr',
-        'scikit-learn','pandas','pyarrow','datasets','huggingface_hub',
+        'scikit-learn','pandas','pyarrow','datasets','huggingface_hub>=0.34',
         'matplotlib','tqdm','pyyaml','tensorboard',
-        'transformers','accelerate','evaluate','gdown')
+        'transformers','accelerate','evaluate'
+    )
+    if ($IncludeASR) { $pkgList += 'gdown' }
+    Invoke-Checked $Py (@('-m','pip','install') + $pkgList)
     Info 'Eski AASIST egitim aracisi torchcontrib istege bagli kuruluyor.'
-    & $Py -m pip install torchcontrib
-    if ($LASTEXITCODE -ne 0) { Warn 'torchcontrib kurulmasi basarisiz; temel AASIST inference etkilenmez.' }
+    $tcRes = Invoke-Native $Py @('-m','pip','install','torchcontrib')
+    if ($tcRes.ExitCode -ne 0) { Warn 'torchcontrib kurulmasi basarisiz; temel AASIST inference etkilenmez.' }
 }
+
+function Test-FileSha256([string]$Path, [string]$ExpectedHash) {
+    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    return ($actual -eq $ExpectedHash.ToLowerInvariant()), $actual
+}
+
+function Download-WebFileAtomic([string]$Uri, [string]$DestPath, [string]$ExpectedHash) {
+    Enable-Tls12
+    $tmpPath = "$DestPath.download.$PID"
+    try {
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+                if (Test-Path -LiteralPath $tmpPath) { Remove-Item -LiteralPath $tmpPath -Force }
+                Invoke-WebRequest -Uri $Uri -OutFile $tmpPath -UseBasicParsing
+                if (-not (Test-Path -LiteralPath $tmpPath -PathType Leaf) -or (Get-Item -LiteralPath $tmpPath).Length -le 0) {
+                    throw "Indirilen dosya bos: $Uri"
+                }
+                break
+            } catch {
+                if ($attempt -eq 3) { throw }
+                Warn "Indirme denemesi $attempt/3 basarisiz ($Uri); yeniden deneniyor..."
+                Start-Sleep -Seconds (2 * $attempt)
+            }
+        }
+        $ok, $actual = Test-FileSha256 $tmpPath $ExpectedHash
+        if (-not $ok) {
+            throw "SHA-256 dogrulamasi basarisiz: $DestPath (beklenen=$ExpectedHash, bulunan=$actual)"
+        }
+        Move-Item -LiteralPath $tmpPath -Destination $DestPath -Force
+    } finally {
+        if (Test-Path -LiteralPath $tmpPath) { Remove-Item -LiteralPath $tmpPath -Force }
+    }
+}
+
 function Ensure-AASIST {
-    if (Test-Path (Join-Path $SourceDir 'main.py')) {
+    if (Test-Path -LiteralPath (Join-Path $SourceDir 'main.py') -PathType Leaf) {
         Info 'Mevcut AASIST kaynak kodu korunuyor.'
-    } elseif (Test-Path (Join-Path $SourceDir '.git')) {
-        Info 'Mevcut AASIST kaynak kodu korunuyor (otomatik git pull yapilmayacak).'
-    } elseif (Test-Path $SourceDir) {
+        if (Test-Path -LiteralPath (Join-Path $SourceDir '.git')) {
+            $git = Find-CommandPath 'git.exe'
+            if ($git) {
+                $headRes = Invoke-Native $git @('-C',$SourceDir,'rev-parse','HEAD') -Capture
+                $head = (($headRes.Output | Where-Object { $_ -is [string] }) -join '').Trim()
+                if ($headRes.ExitCode -eq 0 -and $head -and $head -ne $AasistCommit) {
+                    Warn "Mevcut AASIST commit ($head) beklenen pin ($AasistCommit) ile farkli; otomatik degistirilmedi."
+                }
+            }
+        }
+    } elseif (Test-Path -LiteralPath (Join-Path $SourceDir '.git')) {
+        throw "AASIST .git klasoru var ancak main.py eksik (yarim kalmis klon olabilir): $SourceDir. Otomatik silinmedi; farkli bir ada tasiyip tekrar calistirin."
+    } elseif (Test-Path -LiteralPath $SourceDir) {
         throw "Bu klasor mevcut ama Git deposu degil: $SourceDir"
     } else {
         $git = Find-CommandPath 'git.exe'
-        $aasistCommit = 'a04c9863f63d44471dde8a6abcb3b082b07cd1d1'
-        Info "Resmi AASIST kaynak kodu indiriliyor (commit=$aasistCommit)."
-        Invoke-Checked $git @('init',$SourceDir)
-        Invoke-Checked $git @('-C',$SourceDir,'remote','add','origin','https://github.com/clovaai/aasist.git')
-        Invoke-Checked $git @('-C',$SourceDir,'fetch','--depth','1','origin',$aasistCommit)
-        Invoke-Checked $git @('-C',$SourceDir,'checkout','--detach','FETCH_HEAD')
+        if (-not $git) { throw 'Git bulunamadi; once -Mode Setup calistirin.' }
+        $tmpSource = "$SourceDir.tmp.$PID"
+        Info "Resmi AASIST kaynak kodu indiriliyor (commit=$AasistCommit)."
+        try {
+            Ensure-Directory $tmpSource
+            Invoke-Checked $git @('init',$tmpSource)
+            Invoke-Checked $git @('-C',$tmpSource,'remote','add','origin','https://github.com/clovaai/aasist.git')
+            Invoke-Checked $git @('-C',$tmpSource,'fetch','--depth','1','origin',$AasistCommit)
+            Invoke-Checked $git @('-C',$tmpSource,'checkout','--detach','FETCH_HEAD')
+            if (-not (Test-Path -LiteralPath (Join-Path $tmpSource 'main.py') -PathType Leaf)) {
+                throw 'AASIST checkout sonrasi main.py bulunamadi.'
+            }
+            Move-Item -LiteralPath $tmpSource -Destination $SourceDir
+        } catch {
+            if (Test-Path -LiteralPath $tmpSource) {
+                Remove-Item -LiteralPath $tmpSource -Recurse -Force
+            }
+            throw
+        }
     }
-    New-Item -ItemType Directory -Force -Path $WeightDir | Out-Null
+    Ensure-Directory $WeightDir
     $aasistPath = Join-Path $WeightDir 'AASIST.pth'
-    if (-not (Test-Path $aasistPath)) {
+    $aasistHash = '51d2d9cf0738172f61e2a384ec50a54a55363240f67c971ed55a92435bc1a1c0'
+    $hasAasist = (Test-Path -LiteralPath $aasistPath -PathType Leaf) -and ((Get-Item -LiteralPath $aasistPath).Length -gt 0)
+    if (-not $hasAasist) {
+        if (-not (Test-Path -LiteralPath $HF -PathType Leaf)) { throw "Hugging Face CLI bulunamadi: $HF. Once -Mode Setup calistirin." }
         Info 'AASIST.pth onceden egitilmis agirlik indiriliyor.'
-        Invoke-Checked $HF @('download','SpeechAntiSpoofingBenchmarks/AASIST','AASIST.pth','--local-dir',$WeightDir)
+        $tmpDir = Join-Path $WeightDir ".aasist_dl_$PID"
+        try {
+            Ensure-Directory $tmpDir
+            Invoke-Checked $HF @('download','SpeechAntiSpoofingBenchmarks/AASIST','AASIST.pth','--local-dir',$tmpDir)
+            $staged = Join-Path $tmpDir 'AASIST.pth'
+            $ok, $actual = Test-FileSha256 $staged $aasistHash
+            if (-not $ok) {
+                throw "SHA-256 dogrulamasi basarisiz: $aasistPath (beklenen=$aasistHash, bulunan=$actual)"
+            }
+            Move-Item -LiteralPath $staged -Destination $aasistPath -Force
+        } finally {
+            if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force }
+        }
     }
     $aasistL = Join-Path $WeightDir 'AASIST-L.pth'
-    if (-not (Test-Path $aasistL)) {
-        Info 'AASIST-L.pth onceden egitilmis agirlik indiriliyor.'
-        Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/clovaai/aasist/main/models/weights/AASIST-L.pth' -OutFile $aasistL
+    $aasistLHash = '814331d088032bb4c3fa61cc014789eadeed464209dd094ab3a2dd6ffbdce27a'
+    $hasAasistL = (Test-Path -LiteralPath $aasistL -PathType Leaf) -and ((Get-Item -LiteralPath $aasistL).Length -gt 0)
+    if (-not $hasAasistL) {
+        $localCopy = Join-Path $SourceDir 'models\weights\AASIST-L.pth'
+        if ((Test-Path -LiteralPath $localCopy -PathType Leaf) -and ((Get-Item -LiteralPath $localCopy).Length -gt 0)) {
+            $ok, $null = Test-FileSha256 $localCopy $aasistLHash
+            if ($ok) {
+                Copy-Item -LiteralPath $localCopy -Destination $aasistL -Force
+            }
+        }
+        if (-not ((Test-Path -LiteralPath $aasistL -PathType Leaf) -and ((Get-Item -LiteralPath $aasistL).Length -gt 0))) {
+            Info 'AASIST-L.pth onceden egitilmis agirlik indiriliyor.'
+            $aasistLUrl = "https://raw.githubusercontent.com/clovaai/aasist/$AasistCommit/models/weights/AASIST-L.pth"
+            Download-WebFileAtomic $aasistLUrl $aasistL $aasistLHash
+        }
     }
     $expectedHashes = @{
-        $aasistPath = '51d2d9cf0738172f61e2a384ec50a54a55363240f67c971ed55a92435bc1a1c0'
-        $aasistL    = '814331d088032bb4c3fa61cc014789eadeed464209dd094ab3a2dd6ffbdce27a'
+        $aasistPath = $aasistHash
+        $aasistL    = $aasistLHash
     }
     foreach ($entry in $expectedHashes.GetEnumerator()) {
-        $actual = (Get-FileHash -Path $entry.Key -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne $entry.Value) {
+        $ok, $actual = Test-FileSha256 $entry.Key $entry.Value
+        if (-not $ok) {
             throw "SHA-256 dogrulamasi basarisiz: $($entry.Key) (beklenen=$($entry.Value), bulunan=$actual)"
         }
         Good "SHA-256 OK: $(Split-Path -Leaf $entry.Key)"
     }
 }
+
 function Ensure-HfLogin {
-    if (-not (Test-Path $HF)) { throw 'Hugging Face CLI bulunamadi. Once -Mode Setup calistirin.' }
-    & $HF auth whoami 2>$null
-    if ($LASTEXITCODE -eq 0) {
+    if (-not (Test-Path -LiteralPath $HF -PathType Leaf)) { throw 'Hugging Face CLI bulunamadi. Once -Mode Setup calistirin.' }
+    $res = Invoke-Native $HF @('auth','whoami') -Capture
+    if ($res.ExitCode -eq 0) {
         Info 'Hugging Face oturumu bulundu; token veri indirmelerinde kullanilacak.'
     } else {
         Warn 'Hugging Face oturumu yok; public veri setleri token olmadan deneniyor.'
         Warn 'Erisim hatasi olursa once: hf auth login'
     }
 }
+
 function Download-Dataset([string]$Repo, [string]$Folder, [string]$Include = '') {
     $dataRoot = $DataDir
     if ($Folder -eq 'Synthetic_Turkish_TTS_Data') { $dataRoot = $RawDir }
     $target = Join-Path $dataRoot $Folder
-    New-Item -ItemType Directory -Force -Path $target | Out-Null
-    $args = @('download',$Repo,'--repo-type','dataset','--local-dir',$target,'--max-workers','3')
-    if ($Include) { $args += @('--include',$Include) }
+    Ensure-Directory $target
+    $argv = @('download',$Repo,'--repo-type','dataset','--local-dir',$target,'--max-workers','3')
+    if ($Include) { $argv += @('--include',$Include) }
     Info "Veri seti indiriliyor: $Repo -> $target"
-    Invoke-Checked $HF $args
+    Invoke-Checked $HF $argv
 }
+
 function Try-Dataset([string]$Repo, [string]$Folder, [string]$Include = '') {
     try {
         Download-Dataset $Repo $Folder $Include
@@ -289,6 +554,7 @@ function Try-Dataset([string]$Repo, [string]$Folder, [string]$Include = '') {
         Warn "Veri seti hatasi, digerlerine devam ediliyor: $Repo -> $($_.Exception.Message)"
     }
 }
+
 function Write-MlaadHelper {
     # Written from this same PS1 file: no second user-downloaded script needed.
     $code = @'
@@ -373,11 +639,12 @@ if __name__ == '__main__':
         say(f'KRITIK HATA: {type(e).__name__}: {e}')
         sys.exit(1)
 '@
-    New-Item -ItemType Directory -Force -Path $ToolDir | Out-Null
+    Ensure-Directory $ToolDir
     $dest = Join-Path $ToolDir 'mlaad_tr_download.py'
     [System.IO.File]::WriteAllText($dest,$code,[System.Text.UTF8Encoding]::new($false))
     return $dest
 }
+
 function Download-Mlaad {
     if ($SkipMlaad) { Info 'MLAAD atlandi (-SkipMlaad).'; return }
     if ($MlaadFull) {
@@ -386,23 +653,43 @@ function Download-Mlaad {
         Info "MLAAD ilk pilot indirmesi: 7 model klasorunun her birinden en fazla $MlaadLimit dosya."
     }
     $helper = Write-MlaadHelper
-    New-Item -ItemType Directory -Force -Path $MlaadDest | Out-Null
-    $args = @($helper,'--dest',$MlaadDest,'--limit',[string]$MlaadLimit)
-    if ($MlaadFull) { $args += '--full' }
-    Invoke-Checked $Py $args
+    Ensure-Directory $MlaadDest
+    $argv = @($helper,'--dest',$MlaadDest,'--limit',[string]$MlaadLimit)
+    if ($MlaadFull) { $argv += '--full' }
+    Invoke-Checked $Py $argv
 }
+
 function Download-ASR {
     $outDir = Join-Path $RawDir 'turkic_languages_model'
-    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    Ensure-Directory $outDir
     $file = Join-Path $outDir 'turkic_languages_model.zip'
-    if ((Test-Path $file) -and (Get-Item $file).Length -gt 1000000) {
+    if ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Item -LiteralPath $file).Length -gt 1000000) {
         Info 'TurkicASR ZIP zaten mevcut; yeniden indirilmiyor.'
         return
     }
-    Info 'Opsiyonel TurkicASR modeli Google Drive indirmesi...'
-    & $Py -m gdown '1GtK-OrH3ZRYz2Zc8vf-xndp7R9dic4rV' '--continue' '--output' $file
-    if ($LASTEXITCODE -ne 0) { Warn 'ASR Google Drive indirmesi basarisiz; ana proje kurulumu devam eder.' }
+    $gdownCheck = Invoke-Native $Py @('-c','import gdown') -Capture
+    if ($gdownCheck.ExitCode -ne 0) {
+        Info 'gdown paketi kuruluyor (opsiyonel TurkicASR indirmesi icin)...'
+        $gdInstall = Invoke-Native $Py @('-m','pip','install','gdown')
+        if ($gdInstall.ExitCode -ne 0) {
+            Warn 'gdown kurulamadi; ASR indirmesi atlandi.'
+            return
+        }
+    }
+    Warn 'TurkicASR arsivi Google Drive uzerinden indiriliyor; sabit SHA-256 tanimli degil, yalnizca ZIP butunlugu kontrol edilir.'
+    $res = Invoke-Native $Py @('-m','gdown','1GtK-OrH3ZRYz2Zc8vf-xndp7R9dic4rV','--continue','--output',$file)
+    if ($res.ExitCode -ne 0) {
+        Warn 'ASR Google Drive indirmesi basarisiz; ana proje kurulumu devam eder.'
+        return
+    }
+    $zipCheck = Invoke-Native $Py @('-c','import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); bad = z.testzip(); z.close(); sys.exit(0 if bad is None else f''Bozuk ZIP uyesi: {bad}'')',$file) -Capture
+    if ($zipCheck.ExitCode -ne 0) {
+        Warn "TurkicASR ZIP butunluk kontrolu basarisiz ($($zipCheck.Output -join ' ')); arsivi kullanmadan once kontrol edin."
+    } else {
+        Good 'TurkicASR ZIP butunluk kontrolu: OK'
+    }
 }
+
 function Write-CheckScript {
     $code = @'
 from pathlib import Path
@@ -427,7 +714,8 @@ if torch.cuda.is_available():
 
 sys.path.insert(0, str(root / 'aasist-source'))
 from models.AASIST import Model
-cfg = json.loads((root / 'aasist-source/config/AASIST.conf').read_text(encoding='utf-8'))
+last_model = None
+last_model_name = None
 for model_name in ('AASIST', 'AASIST-L'):
     cfg = json.loads((root / 'aasist-source/config' / f'{model_name}.conf').read_text(encoding='utf-8'))
     model = Model(cfg['model_config'])
@@ -437,17 +725,20 @@ for model_name in ('AASIST', 'AASIST-L'):
     model.eval()
     with torch.inference_mode():
         _, logits = model(torch.zeros(1,64600,dtype=torch.float32))
-    assert logits.shape == (1,2), (model_name, tuple(logits.shape))
+    if tuple(logits.shape) != (1, 2):
+        raise SystemExit(f'{model_name} beklenmeyen cikis boyutu: {tuple(logits.shape)}')
     print(f'{model_name} agirlik ve CPU ileri gecis: OK {tuple(logits.shape)}', flush=True)
+    last_model = model
+    last_model_name = model_name
 
-if torch.cuda.is_available():
+if torch.cuda.is_available() and last_model is not None:
     try:
-        model = model.cuda()
+        last_model = last_model.cuda()
         with torch.inference_mode():
-            _, logits = model(torch.zeros(1,64600,device='cuda'))
-        print('AASIST CUDA testi: OK', tuple(logits.shape))
+            _, logits = last_model(torch.zeros(1,64600,device='cuda'))
+        print(f'{last_model_name} CUDA testi: OK', tuple(logits.shape))
     except Exception as exc:
-        print('UYARI: CUDA algilaniyor fakat AASIST CUDA testi basarisiz:', repr(exc))
+        print(f'UYARI: CUDA algilaniyor fakat {last_model_name} CUDA testi basarisiz:', repr(exc))
         raise
 
 print('=== VERI KUMELERI ===')
@@ -469,29 +760,44 @@ for folder in ('girenit-tts-tr-synthetic','MLAAD','commonvoice_17_tr_fixed',
         print('Anilosan kayit:', rows)
 print('=== KONTROL TAMAMLANDI ===')
 '@
-    New-Item -ItemType Directory -Force -Path $ToolDir | Out-Null
+    Ensure-Directory $ToolDir
     $dest = Join-Path $ToolDir 'kontrol.py'
     [System.IO.File]::WriteAllText($dest,$code,[System.Text.UTF8Encoding]::new($false))
     return $dest
 }
+
 function Run-Checks {
-    if (-not (Test-Path $Py)) { throw 'Sanal ortam yok. Once -Mode Setup calistirin.' }
+    if (-not (Test-Path -LiteralPath $Py -PathType Leaf)) { throw 'Sanal ortam yok. Once -Mode Setup calistirin.' }
     $test = Write-CheckScript
     Invoke-Checked $Py @($test,$Root,$WeightDir,$DataDir,$RawDir)
     $ffmpeg = Find-CommandPath 'ffmpeg.exe'
     if ($ffmpeg) {
-        & $ffmpeg -version | Select-Object -First 1
+        $ffRes = Invoke-Native $ffmpeg @('-version') -Capture
+        $first = $ffRes.Output | Select-Object -First 1
+        if ($first) { Write-Host $first }
     } else { Warn 'FFmpeg PATH uzerinde bulunamadi.' }
 }
 
-New-Item -ItemType Directory -Force -Path $Root,$DataDir,$WeightDir,$ToolDir,$LogDir,$RunDir | Out-Null
-$env:HF_HUB_DOWNLOAD_TIMEOUT = '120'
-$env:HF_HUB_ETAG_TIMEOUT = '30'
-$env:HF_HUB_CACHE = Join-Path $RuntimeDir '_hf_cache\hub'
-$env:HF_XET_CACHE = Join-Path $RuntimeDir '_hf_cache\xet'
-$env:HF_ASSETS_CACHE = Join-Path $RuntimeDir '_hf_cache\assets'
-$env:HF_DATASETS_CACHE = Join-Path $RuntimeDir '_hf_cache\datasets'
-$env:PIP_CACHE_DIR = Join-Path $RuntimeDir '.cache\pip'
+foreach ($dir in @($Root,$DataDir,$WeightDir,$ToolDir,$LogDir,$RunDir)) { Ensure-Directory $dir }
+$savedEnv = @{
+    HF_HUB_DOWNLOAD_TIMEOUT = $env:HF_HUB_DOWNLOAD_TIMEOUT
+    HF_HUB_ETAG_TIMEOUT     = $env:HF_HUB_ETAG_TIMEOUT
+    HF_HUB_CACHE            = $env:HF_HUB_CACHE
+    HF_XET_CACHE            = $env:HF_XET_CACHE
+    HF_ASSETS_CACHE         = $env:HF_ASSETS_CACHE
+    HF_DATASETS_CACHE       = $env:HF_DATASETS_CACHE
+    PIP_CACHE_DIR           = $env:PIP_CACHE_DIR
+    PYTHONUTF8              = $env:PYTHONUTF8
+}
+if (-not $env:HF_HUB_DOWNLOAD_TIMEOUT) { $env:HF_HUB_DOWNLOAD_TIMEOUT = '120' }
+if (-not $env:HF_HUB_ETAG_TIMEOUT) { $env:HF_HUB_ETAG_TIMEOUT = '30' }
+if (-not $env:HF_HUB_CACHE) { $env:HF_HUB_CACHE = Join-Path $RuntimeDir '_hf_cache\hub' }
+if (-not $env:HF_XET_CACHE) { $env:HF_XET_CACHE = Join-Path $RuntimeDir '_hf_cache\xet' }
+if (-not $env:HF_ASSETS_CACHE) { $env:HF_ASSETS_CACHE = Join-Path $RuntimeDir '_hf_cache\assets' }
+if (-not $env:HF_DATASETS_CACHE) { $env:HF_DATASETS_CACHE = Join-Path $RuntimeDir '_hf_cache\datasets' }
+if (-not $env:PIP_CACHE_DIR) { $env:PIP_CACHE_DIR = Join-Path $RuntimeDir '.cache\pip' }
+if (-not $env:PYTHONUTF8) { $env:PYTHONUTF8 = '1' }
+
 $transcript = Join-Path $LogDir ("kurulum_{0:yyyyMMdd_HHmmss}.log" -f (Get-Date))
 $recording = $false
 try {
@@ -505,6 +811,9 @@ try {
     Write-Host ' TUBITAK 2209-A | WINDOWS TEK SCRIPT' -ForegroundColor Cyan
     Write-Host '============================================' -ForegroundColor Cyan
     Info "Mod: $Mode | Konum: $Root"
+    if ($Root.Length -gt 120) {
+        Warn "Proje yolu uzun ($($Root.Length) karakter); Windows LongPathsEnabled kapaliysa MAX_PATH (260) hatasi olusabilir."
+    }
     if ($Mode -eq 'All' -or $Mode -eq 'Setup') {
         Ensure-Tools
         Ensure-Python
@@ -512,7 +821,7 @@ try {
         Ensure-AASIST
     }
     if ($Mode -eq 'All' -or $Mode -eq 'Datasets' -or $Mode -eq 'MLAAD') {
-        if (-not (Test-Path $Py)) { throw 'Sanal ortam yok. Once -Mode Setup calistirin.' }
+        if (-not (Test-Path -LiteralPath $Py -PathType Leaf)) { throw 'Sanal ortam yok. Once -Mode Setup calistirin.' }
         Ensure-HfLogin
         if ($Mode -ne 'MLAAD') {
             if (-not $SkipCommonVoice) {
@@ -548,10 +857,18 @@ try {
     Info 'Alania veri seti BILEREK indirilmedi.'
     Info 'TurkicASR istege baglidir; kullanmak icin -IncludeASR secenegini ekleyin.'
     Info 'MLAAD TR tum dosyalar icin -Mode MLAAD -MlaadFull kullanin.'
+    exit 0
 } catch {
     Write-Host "[HATA] $($_.Exception.Message)" -ForegroundColor Red
     Write-Host "[HATA] Log: $transcript" -ForegroundColor Red
     exit 1
 } finally {
-    if ($recording) { Stop-Transcript | Out-Null }
+    foreach ($entry in $savedEnv.GetEnumerator()) {
+        if ($null -eq $entry.Value) {
+            Remove-Item -LiteralPath ("Env:" + $entry.Key) -ErrorAction SilentlyContinue
+        } else {
+            Set-Item -LiteralPath ("Env:" + $entry.Key) -Value $entry.Value
+        }
+    }
+    if ($recording) { Stop-Transcript -ErrorAction SilentlyContinue | Out-Null }
 }
