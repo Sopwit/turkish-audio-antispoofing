@@ -28,6 +28,7 @@ param(
     [ValidateSet('All','Setup','Datasets','MLAAD','Check')]
     [string]$Mode = 'All',
     [string]$Root,
+    [string]$Cv28Archive,
     [ValidateRange(1,10000)]
     [int]$MlaadLimit = 20,
     [switch]$MlaadFull,
@@ -38,7 +39,9 @@ param(
     [switch]$SkipAnilosan,
     [switch]$SkipMlaad,
     [switch]$SkipSystemTools,
-    [switch]$CpuOnly
+    [switch]$CpuOnly,
+    [switch]$Interactive,
+    [switch]$NonInteractive
 )
 
 Set-StrictMode -Version Latest
@@ -78,6 +81,7 @@ $SourceDir = Join-Path $Root 'aasist-source'
 $RuntimeDir = $Root
 $DataDir = Join-Path $Root 'dataset'
 $RawDir = $DataDir
+$ManifestDir = Join-Path $DataDir 'manifests'
 $WeightDir = Join-Path $SourceDir 'models\weights'
 $RunDir = Join-Path $Root 'experiments\turkish'
 $layoutFile = Join-Path $Root 'project-layout.json'
@@ -98,6 +102,7 @@ if ($layoutName -and (Test-Path -LiteralPath $layoutFile -PathType Leaf)) {
         $RuntimeDir = Join-NormalizedPath $baseDir $layout.runtime
         $DataDir = Join-NormalizedPath $baseDir $layout.data
         $RawDir = Join-NormalizedPath $baseDir $layout.raw
+        $ManifestDir = Join-NormalizedPath $baseDir $layout.manifests
         $WeightDir = Join-NormalizedPath $baseDir $layout.weights
         $RunDir = Join-NormalizedPath $baseDir $layout.runs
     }
@@ -137,6 +142,34 @@ if ($osArch -ne 'X64') {
 function Info([string]$Message)  { Write-Host "[BILGI] $Message" -ForegroundColor Cyan }
 function Good([string]$Message)  { Write-Host "[TAMAM] $Message" -ForegroundColor Green }
 function Warn([string]$Message)  { Write-Host "[UYARI] $Message" -ForegroundColor Yellow }
+function Prompt-YesNo([string]$Question, [bool]$DefaultYes = $false) {
+    $reply = Read-Host $Question
+    if ([string]::IsNullOrWhiteSpace($reply)) { return $DefaultYes }
+    $norm = $reply.Trim().ToLowerInvariant()
+    return ($norm -eq 'e' -or $norm -eq 'evet' -or $norm -eq 'y' -or $norm -eq 'yes')
+}
+function Export-Cv28Archive([string]$SourceArchive) {
+    if (-not (Test-Path -LiteralPath $SourceArchive -PathType Container)) {
+        throw "CV28 arsiv klasoru bulunamadi: $SourceArchive"
+    }
+    foreach ($req in @('train.tsv','dev.tsv','test.tsv','clips')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $SourceArchive $req))) {
+            throw "CV28 arsiv klasorunde eksik oge: $(Join-Path $SourceArchive $req)"
+        }
+    }
+    $outDir = Join-Path $DataDir 'commonvoice_28_tr_full'
+    $manifest = Join-Path $ManifestDir 'protokol-v5\commonvoice_28_full_manifest.jsonl'
+    $provenance = Join-Path $ManifestDir 'protokol-v5\commonvoice_28_full_provenance.jsonl'
+    if ((Test-Path -LiteralPath $manifest) -or (Test-Path -LiteralPath $provenance)) {
+        Info "CV28 tam manifesti zaten mevcut; uzerine yazilmadi: $manifest"
+        return
+    }
+    Ensure-Directory $outDir
+    Ensure-Directory (Split-Path -Parent $manifest)
+    $dlScript = Join-Path $Root 'scripts\download_commonvoice_tr.py'
+    Info 'Common Voice 28.0 TR tam export calistiriliyor (QUOTE_NONE + speaker_id)...'
+    Invoke-Checked $Py @($dlScript,'--source-dir',$SourceArchive,'--output',$outDir,'--manifest',$manifest,'--provenance',$provenance,'--all','--require-speaker-id')
+}
 function Ensure-Directory([string]$DirPath) {
     if ([string]::IsNullOrWhiteSpace($DirPath)) { return }
     [void][System.IO.Directory]::CreateDirectory($DirPath)
@@ -810,6 +843,38 @@ try {
     Write-Host '============================================' -ForegroundColor Cyan
     Write-Host ' TUBITAK 2209-A | WINDOWS TEK SCRIPT' -ForegroundColor Cyan
     Write-Host '============================================' -ForegroundColor Cyan
+    if (-not $NonInteractive -and $Interactive) {
+        Write-Host ''
+        Write-Host '  1) Yalnizca ortam ve model kurulumu (Setup) [varsayilan]' -ForegroundColor White
+        Write-Host '  2) Kurulum + veri setleri (All, MLAAD model basina 20 dosya)' -ForegroundColor White
+        Write-Host '  3) Yalnizca veri setleri (Datasets)' -ForegroundColor White
+        Write-Host '  4) Yalnizca MLAAD TR (MLAAD)' -ForegroundColor White
+        Write-Host '  5) Kontrol / dogrulama (Check)' -ForegroundColor White
+        $choice = Read-Host 'Seciminiz [1-5, varsayilan 1]'
+        switch ($choice.Trim()) {
+            ''  { $Mode = 'Setup' }
+            '1' { $Mode = 'Setup' }
+            '2' { $Mode = 'All' }
+            '3' { $Mode = 'Datasets' }
+            '4' { $Mode = 'MLAAD' }
+            '5' { $Mode = 'Check' }
+            default { throw "Gecersiz secim: $choice" }
+        }
+        if ($Mode -eq 'All' -or $Mode -eq 'Datasets') {
+            Info 'Common Voice 28.0 TR notu: resmi arsiv Mozilla Data Collective uzerinden elle indirilir.'
+            $cvInput = Read-Host 'Indirilmis CV28 arsiv klasor yolu (atlamak icin bos birakin)'
+            if (-not [string]::IsNullOrWhiteSpace($cvInput)) { $Cv28Archive = $cvInput.Trim() }
+            if (-not (Prompt-YesNo 'Eski HF commonvoice_17_tr_fixed (tarihsel) indirilsin mi? [e/H]' $false)) { $SkipCommonVoice = $true }
+            if (-not (Prompt-YesNo 'FLEURS_TR indirilsin mi? [E/h]' $true)) { $SkipFleurs = $true }
+            if (-not (Prompt-YesNo 'girenit-tts-tr-synthetic indirilsin mi? [E/h]' $true)) { $SkipGirenit = $true }
+            if (-not (Prompt-YesNo 'Synthetic_Turkish_TTS_Data indirilsin mi? [E/h]' $true)) { $SkipAnilosan = $true }
+            if (-not (Prompt-YesNo 'MLAAD TR indirilsin mi? [E/h]' $true)) { $SkipMlaad = $true }
+            if (-not $SkipMlaad -and (Prompt-YesNo 'MLAAD TR tum dosyalar indirilsin mi? (buyuk/yavas) [e/H]' $false)) { $MlaadFull = $true }
+            if (Prompt-YesNo 'Opsiyonel TurkicASR (Google Drive, SHA-256 sabit degil) indirilsin mi? [e/H]' $false) { $IncludeASR = $true }
+        } elseif ($Mode -eq 'MLAAD') {
+            if (Prompt-YesNo 'MLAAD TR tum dosyalar indirilsin mi? (buyuk/yavas) [e/H]' $false) { $MlaadFull = $true }
+        }
+    }
     Info "Mod: $Mode | Konum: $Root"
     if ($Root.Length -gt 120) {
         Warn "Proje yolu uzun ($($Root.Length) karakter); Windows LongPathsEnabled kapaliysa MAX_PATH (260) hatasi olusabilir."
@@ -824,6 +889,12 @@ try {
         if (-not (Test-Path -LiteralPath $Py -PathType Leaf)) { throw 'Sanal ortam yok. Once -Mode Setup calistirin.' }
         Ensure-HfLogin
         if ($Mode -ne 'MLAAD') {
+            if ($Cv28Archive) {
+                try { Export-Cv28Archive $Cv28Archive } catch {
+                    $script:DatasetErrors.Add("CV28 : $($_.Exception.Message)")
+                    Warn "CV28 export hatasi: $($_.Exception.Message)"
+                }
+            }
             if (-not $SkipCommonVoice) {
                 Try-Dataset 'ysdede/commonvoice_17_tr_fixed' 'commonvoice_17_tr_fixed'
             }

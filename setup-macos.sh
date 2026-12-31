@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # TÜBİTAK Türkçe ses sahteciliği projesi - macOS tek giriş betiği.
 #
-# Kullanım:
+# Etkileşimli menü (varsayılan, TTY açıksa):
 #   bash setup-macos.sh
-#   TUBITAK_ROOT=/path/to/Tubitak bash setup-macos.sh
+#
+# Parametreli kullanım (soru sormadan çalışır):
+#   bash setup-macos.sh --mode Setup
+#   bash setup-macos.sh --mode All --mlaad-limit 20
+#   bash setup-macos.sh --mode Datasets --cv28-archive /path/to/cv28_tr
+#   TUBITAK_ROOT=/path/to/Tubitak bash setup-macos.sh --mode Setup
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -21,4 +26,4 @@ fi
 
 export TUBITAK_ROOT="${TUBITAK_ROOT:-$SCRIPT_DIR}"
 printf 'TÜBİTAK kurulumu başlatılıyor: %s\n' "$TUBITAK_ROOT"
-exec bash "$INSTALLER"
+exec bash "$INSTALLER" "$@"

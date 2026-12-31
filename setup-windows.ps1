@@ -1,18 +1,20 @@
 #requires -Version 5.1
 # TUBITAK Turkce ses sahteciligi projesi - Windows tek giris betigi.
 #
-# PowerShell:
+# Etkilesimli menu (varsayilan, terminal aciksa):
 #   Set-ExecutionPolicy -Scope Process Bypass
 #   .\setup-windows.ps1
 #
-# Istege bagli parametreler mevcut ayrintili betige aktarilir:
+# Parametreli kullanim (soru sormadan calisir):
 #   .\setup-windows.ps1 -Mode Setup
 #   .\setup-windows.ps1 -Mode All -MlaadLimit 20
+#   .\setup-windows.ps1 -Mode Datasets -Cv28Archive C:\path\to\cv28_tr
 [CmdletBinding()]
 param(
     [ValidateSet('All','Setup','Datasets','MLAAD','Check')]
     [string]$Mode = 'All',
     [string]$Root,
+    [string]$Cv28Archive,
     [ValidateRange(1,10000)]
     [int]$MlaadLimit = 20,
     [switch]$MlaadFull,
@@ -23,7 +25,9 @@ param(
     [switch]$SkipAnilosan,
     [switch]$SkipMlaad,
     [switch]$SkipSystemTools,
-    [switch]$CpuOnly
+    [switch]$CpuOnly,
+    [switch]$Interactive,
+    [switch]$NonInteractive
 )
 
 Set-StrictMode -Version Latest
@@ -42,13 +46,23 @@ $arguments = @{
     Root = $Root
     MlaadLimit = $MlaadLimit
 }
+if ($Cv28Archive) {
+    $arguments['Cv28Archive'] = $Cv28Archive
+}
 foreach ($name in @(
     'MlaadFull', 'IncludeASR', 'SkipCommonVoice', 'SkipFleurs',
-    'SkipGirenit', 'SkipAnilosan', 'SkipMlaad', 'SkipSystemTools', 'CpuOnly'
+    'SkipGirenit', 'SkipAnilosan', 'SkipMlaad', 'SkipSystemTools',
+    'CpuOnly', 'Interactive', 'NonInteractive'
 )) {
     if ((Get-Variable -Name $name -ValueOnly)) {
         $arguments[$name] = $true
     }
+}
+
+# If invoked with no explicit flags in an interactive shell, enable menu mode
+$hasExplicit = ($PSBoundParameters.Count -gt 0)
+if (-not $NonInteractive -and -not $Interactive -and -not $hasExplicit -and [Environment]::UserInteractive) {
+    $arguments['Interactive'] = $true
 }
 
 $global:LASTEXITCODE = 0
